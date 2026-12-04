@@ -49,6 +49,11 @@
 
 - `src/` — игровой код: `Level.js` (сцена), `Builder.js`, `Wall.js`, `Gate.js`, `Tower.js`,
   `RobotFactory.js`, `Destination.js`, `ObjectFactory.js`, `Point.js`, `libs/PriorityQueue.js`.
+- `src/config/` — `gameConfig.js`, единый модуль игровых констант (размеры, HP, стоимости,
+  скорости, ресурсы, рецепты, лимиты).
+- `src/core/` — основа симуляции: `GameClock.js` (пауза, скорости, игровое время) и
+  `Random.js` (seeded RNG для генерации мира).
+- `src/economy/` — экономика: `ResourceType.js` (канонический список ресурсов MVP).
 - `src/components/` — Vue-обёртка на Composition API: `App.vue` → `layouts/Main.vue` →
   `Game.vue`; `composables/useGame.js` создаёт `Phaser.Game` после монтирования и
   уничтожает его при размонтировании, отдавая сцене колбэк для данных о выбранном объекте.
