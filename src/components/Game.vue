@@ -38,11 +38,12 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, ref } from 'vue';
 import useGame from './composables/useGame';
+import type { ResourceType } from '@app/economy/ResourceType';
 
-const RESOURCE_LABELS = {
+const RESOURCE_LABELS: Partial<Record<ResourceType, string>> = {
   stone: 'камень',
   iron_ore: 'железная руда',
   copper_ore: 'медная руда',
@@ -51,7 +52,7 @@ const RESOURCE_LABELS = {
 
 const EMPTY_VALUE = '—';
 
-const container = ref(null);
+const container = ref<HTMLElement | null>(null);
 const { selectionInfo, simulation, mouseX, mouseY, onMouseMove, onPointerLeave } = useGame(container);
 
 const selection = computed(() => {

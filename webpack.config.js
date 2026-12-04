@@ -5,7 +5,7 @@ const path = require("path");
 
 module.exports = {
   entry: {
-    main: './src/main.js'
+    main: './src/main.ts'
   },
   mode: 'development',
   output: {
@@ -17,7 +17,7 @@ module.exports = {
     alias: {
       '@app': path.resolve(__dirname,'src')
     },
-    extensions: ['', '.js', '.jsx', '.html'],
+    extensions: ['.ts', '.tsx', '.js', '.jsx', '.json', '.html'],
     modules: [
       'node_modules',
       'bower_components',
@@ -30,6 +30,11 @@ module.exports = {
       {
         test: /\.vue$/,
         loader: 'vue-loader'
+      },
+      {
+        test: /\.tsx?$/,
+        exclude: /node_modules/,
+        loader: 'babel-loader'
       },
       {
         test: /\.js$/,

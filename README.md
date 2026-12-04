@@ -10,14 +10,20 @@ Also you can watch the demo here: http://i98535xh.bget.ru/robots/ (not always cu
 - `phaser4-rex-plugins` `^4.2.0` — плагин `MoveTo` для движения билдера по пути.
 - Vue 3 (`vue` `^3.5`) — обёртка интерфейса на Composition API; SFC собираются
   `vue-loader` 17 + `@vue/compiler-sfc`, стили инжектятся `style-loader`.
+- TypeScript 5.9 (`typescript` `~5.9.3`) — весь `src/` и `tests/` на `.ts`, Vue SFC
+  на `<script setup lang="ts">`; типы проверяет `vue-tsc`.
 
 ## Commands
 
 1. `npm install`
-2. `npm run build` — собрать бандл в `dist/`.
-3. `npm run tests` — запустить unit-тесты (Jest).
-4. `npm start` — поднять `dist/` локально.
-5. Open `dist/index.html` (или адрес из `npm start`).
+2. `npm run typecheck` — проверить типы (`vue-tsc --noEmit`); `npm run typecheck:watch` — в режиме наблюдения.
+3. `npm run build` — проверить типы и собрать бандл в `dist/`.
+4. `npm run tests` — проверить типы и запустить unit-тесты (Jest).
+5. `npm start` — поднять `dist/` локально.
+6. Open `dist/index.html` (или адрес из `npm start`).
+
+`build`, `tests` и `tests-coverage` сначала запускают `typecheck`: Babel удаляет типы,
+но не проверяет их, поэтому без явной проверки типовая ошибка прошла бы в бандл.
 
 ### Makefile
 
@@ -25,5 +31,5 @@ Also you can watch the demo here: http://i98535xh.bget.ru/robots/ (not always cu
 - `make up` — запустить проект.
 - `make build` — собрать проект.
 - `make tests` — все тесты.
-- `make tests-unit` — только модульные тесты.
+- `make tests-unit` — только модульные тесты (с проверкой типов).
 - `make tests-coverage` — тесты с отчётом о покрытии (`coverage/`).

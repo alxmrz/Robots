@@ -6,19 +6,22 @@
 
 ## 1. Стек проекта
 
-- JavaScript (ES modules), Phaser 4 (`phaser` `^4.2.1`), Vue 3, webpack 5. Точка входа —
-  `src/main.js` (`createApp(App).mount('#app')`).
-- Сцена — `src/scene/Level.js`; A* — доменный `src/pathfinding/PathFinder.js` (без Phaser).
+- TypeScript 5.9 (`~5.9.3`, strict), ES modules, Phaser 4 (`phaser` `^4.2.1`), Vue 3,
+  webpack 5. Точка входа — `src/main.ts` (`createApp(App).mount('#app')`).
+- Сцена — `src/scene/Level.ts`; A* — доменный `src/pathfinding/PathFinder.ts` (без Phaser).
 - SFC собираются `vue-loader` 17 с `@vue/compiler-sfc`; компоненты написаны на Composition
-  API (`<script setup>`).
+  API (`<script setup lang="ts">`).
 - Источник истины по командам — `package.json` (секции `scripts` и `jest`).
 
 ## 2. Команды
 
 - Запуск: `npm start` (раздаёт `dist/`); сначала нужен `npm run build`.
-- Сборка: `npm run build`
-- Тесты: `npm run tests`
-- Один тест: `npx jest tests/unit/Builder.test.js`
+- Проверка типов: `npm run typecheck` (`vue-tsc --noEmit`); наблюдение —
+  `npm run typecheck:watch`.
+- Сборка: `npm run build` (сначала `typecheck`).
+- Тесты: `npm run tests` (сначала `typecheck`).
+- Один тест: `npx jest tests/unit/tools/PriorityQueue.test.ts` (или `npm run tests -- <path>`;
+  прямой `npx jest` минует проверку типов).
 - Обёртка: `make init|up|build|tests|tests-unit|tests-coverage` (`Makefile`).
 
 Обновляйте этот раздел, когда меняются команды запуска.
@@ -47,28 +50,51 @@
 
 ## 4. Layout / wiring
 
-- `src/main.js` — точка входа (`createApp(App).mount('#app')`).
-- `src/config/` — `gameConfig.js`, единый модуль игровых констант (размеры, HP, стоимости,
+- `src/main.ts` — точка входа (`createApp(App).mount('#app')`).
+- `src/config/` — `gameConfig.ts`, единый модуль игровых констант и интерфейсы `GameConfig`,
+  `ResourceVisual`, `WorldSize` (размеры, HP, стоимости,
   скорости, ресурсы, рецепты, лимиты, seed, стартовая зона, камера, вьюпорт).
-- `src/core/` — основа симуляции: `GameClock.js` (пауза, скорости, игровое время),
-  `Random.js` (seeded RNG для генерации мира) и `Point.js` (пара координат с `equals`).
-- `src/world/` — доменная модель карты: `Tile.js` (клетка), `WorldMap.js` (сетка 100 × 100,
-  границы, занятость, месторождения, стартовая зона), `Deposit.js` (запас и добыча),
-  `MapGenerator.js` (seeded-генерация).
-- `src/pathfinding/` — `PathFinder.js` (A* по четырём соседям); очередь — `src/libs/PriorityQueue.js`.
-- `src/scene/` — Phaser-адаптеры: `Level.js` (сцена), `SceneRenderer.js` (сетка и
-  месторождения), `CameraController.js` (bounds, зум, панорамирование).
+- `src/core/` — основа симуляции: `GameClock.ts` (пауза, скорости, игровое время),
+  `Random.ts` (seeded RNG для генерации мира) и `Point.ts` (пара координат с `equals`).
+- `src/world/` — доменная модель карты: `Tile.ts` (клетка), `WorldMap.ts` (сетка 100 × 100,
+  границы, занятость, месторождения, стартовая зона), `Deposit.ts` (запас и добыча),
+  `MapGenerator.ts` (seeded-генерация).
+- `src/pathfinding/` — `PathFinder.ts` (A* по четырём соседям); очередь — `src/libs/PriorityQueue.ts`
+  (`PriorityQueue<T>`).
+- `src/scene/` — Phaser-адаптеры: `Level.ts` (сцена), `SceneRenderer.ts` (сетка и
+  месторождения), `CameraController.ts` (bounds, зум, панорамирование),
+  `depositVisual.ts`.
 - `src/components/` — Vue-обёртка на Composition API: `App.vue` → `layouts/Main.vue` →
-  `Game.vue`; `composables/useGame.js` создаёт `Phaser.Game` с `scene/Level` после
+  `Game.vue`; `composables/useGame.ts` создаёт `Phaser.Game` с `scene/Level` после
   монтирования и отдаёт сцене колбэки выбора и симуляции.
 - `tests/` — Jest-тесты (`tests/unit`, `tests/integration`) и стабы сцены
-  (`tests/helpers/scene.js`).
+  (`tests/helpers/scene.ts`).
 - `public/` — HTML-шаблон для `HtmlWebpackPlugin`; сборка кладётся в `dist/`.
 - `openspec/` — спеки и изменения (spec-driven workflow).
-- Конфиги: `webpack.config.js`, `babel.config.js`, секция `jest` в `package.json`.
+- Конфиги: `tsconfig.json`, `webpack.config.js`, `babel.config.js`, секция `jest` в
+  `package.json`.
+- `tests/unit/tooling/` — контракт языка: `ProjectLanguage`, `LayerBoundaries`,
+  `TypeCheck`; фикстуры `tests/fixtures/` исключены из `tsconfig`.
 
 ## 5. Gotchas
 
+- Babel (`@babel/preset-typescript`) удаляет типы, но не проверяет их. Поэтому
+  `typecheck` (`vue-tsc --noEmit`) встроен в `build`/`tests`/`tests-coverage`; прямой
+  `npx jest` идёт мимо проверки. `vue-tsc` читает `<script setup lang="ts">` и шаблоны,
+  обычный `tsc` их не видит.
+- TypeScript зафиксирован на `~5.9.3`: `vue-tsc` 3.x работает через JS API компилятора,
+  а TypeScript 7 — нативный порт без привычного API. Обновление — отдельная задача с
+  проверкой `vue-tsc`.
+- `@babel/preset-typescript` включён с `allExtensions: true`: иначе `vue-loader`
+  подсовывает Babel шаблонные render-функции с `: any` под `.vue`-именем, и сборка
+  падает на парсинге.
+- `isolatedModules: true` (Babel компилирует по файлу) запрещает `const enum` и
+  `export =`; типовые импорты пишутся через `import type`.
+- `noUncheckedIndexedAccess` включён: индексация массива/словаря даёт `T | undefined`.
+  Non-null `!` — только по доказанному инварианту и с тестом; `any` в `src/`/`tests/`
+  запрещён (исключение — `as unknown as` в `tests/helpers/scene.ts`).
+- Покрытие считается по `src/**/*.ts`; `.vue` в отчёт не входят (их типы проверяет
+  `vue-tsc`, поведение — тесты `useGame`/сцены).
 - Jest 27 не транспилирует `node_modules`, а `phaser4-rex-plugins` поставляется ESM —
   без `transformIgnorePatterns: ["node_modules/(?!(phaser4-rex-plugins)/)"]` тесты падают на
   `Cannot use import statement outside a module`.

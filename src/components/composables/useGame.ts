@@ -1,0 +1,100 @@
+import { onBeforeUnmount, onMounted, ref, unref } from "vue";
+import type { MaybeRef, Ref } from "vue";
+import Phaser from "phaser";
+import Level from "@app/scene/Level";
+import gameConfig from "@app/config/gameConfig";
+import type { DepositInfo } from "@app/world/Deposit";
+import type { SimulationInfo } from "@app/scene/Level";
+
+export interface UseGameReturn {
+  selectionInfo: Ref<DepositInfo | null>;
+  simulation: Ref<SimulationInfo>;
+  mouseX: Ref<number>;
+  mouseY: Ref<number>;
+  onMouseMove(): void;
+  onPointerLeave(): void;
+}
+
+/**
+ * Runs the Phaser game inside a Vue component and bridges the scene state to
+ * reactive refs. The scene owns Phaser objects, the composable only receives
+ * plain data, so Vue never proxies game objects.
+ */
+export default function useGame(containerRef: MaybeRef<HTMLElement | null>): UseGameReturn {
+  const selectionInfo = ref<DepositInfo | null>(null);
+  const simulation = ref<SimulationInfo>({
+    paused: false,
+    speed: gameConfig.clock.defaultSpeed,
+  });
+  const mouseX = ref(0);
+  const mouseY = ref(0);
+
+  let game: Phaser.Game | null = null;
+  let level: Level | null = null;
+
+  function handleSelectionChange(info: DepositInfo | null): void {
+    selectionInfo.value = info;
+  }
+
+  function handleSimulationChange(info: SimulationInfo): void {
+    simulation.value = info;
+  }
+
+  onMounted(() => {
+    level = new Level();
+    level.setSelectionChangeHandler(handleSelectionChange);
+    level.setSimulationChangeHandler(handleSimulationChange);
+    game = createGame(unref(containerRef), level);
+  });
+
+  onBeforeUnmount(() => {
+    if (level) {
+      level.setSelectionChangeHandler(null);
+      level.setSimulationChangeHandler(null);
+    }
+    if (game) {
+      game.destroy(true);
+    }
+    game = null;
+    level = null;
+  });
+
+  function onMouseMove(): void {
+    const pointer = game?.input?.mousePointer;
+    if (!pointer) {
+      return;
+    }
+
+    mouseX.value = Math.round(pointer.x);
+    mouseY.value = Math.round(pointer.y);
+  }
+
+  function onPointerLeave(): void {
+    mouseX.value = 0;
+    mouseY.value = 0;
+  }
+
+  return {
+    selectionInfo,
+    simulation,
+    mouseX,
+    mouseY,
+    onMouseMove,
+    onPointerLeave,
+  };
+}
+
+function createGame(parent: HTMLElement | null, scene: Level): Phaser.Game {
+  return new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: parent,
+    width: gameConfig.viewport.widthPx,
+    height: gameConfig.viewport.heightPx,
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+    },
+    backgroundColor: 0xf4a460,
+    scene: scene,
+  });
+}

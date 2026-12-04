@@ -24,8 +24,8 @@ tests:
 
 ## tests-unit: запустить только модульные тесты
 tests-unit:
-	$(JEST) tests/unit
+	$(NPM) run typecheck && $(JEST) tests/unit
 
 ## tests-coverage: запустить тесты с отчётом о покрытии
 tests-coverage:
-	$(JEST) --coverage
+	$(NPM) run typecheck && $(JEST) --coverage

@@ -5,8 +5,8 @@
 - **Жанр** — RTS-симуляция (обзорная, без прямого управления).
 - **Платформа** — web в браузере; потенциально Windows, Linux, macOS, Android, iOS
   через Electron.
-- **Технологии** — JavaScript (TypeScript — отдельным этапом после MVP), Phaser 4,
-  Vue 3, Electron для упаковки в исполняемые файлы.
+- **Технологии** — TypeScript (strict, проверка `vue-tsc`), Phaser 4, Vue 3,
+  Electron для упаковки в исполняемые файлы.
 - **Роль игрока** — наблюдатель. Игрок не ставит здания и не отдаёт приказы юнитам;
   ему доступны пауза и изменение скорости симуляции, клик по объекту для просмотра
   его состояния, а также **режим бога** (см. раздел 11) — вмешательство в мир
@@ -238,20 +238,21 @@
 
 ## 15. Текущее состояние кода
 
-- `src/config/gameConfig.js` — все константы MVP (мир, камера, экономика, часы).
-- `src/core/` — `GameClock.js` (пауза и скорость), `Random.js` (seeded RNG),
-  `Point.js` (пара координат с `equals`).
-- `src/world/` — `Tile.js` (клетка), `WorldMap.js` (сетка 100 × 100, границы,
-  занятость, месторождения, стартовая зона), `Deposit.js` (запас и добыча),
-  `MapGenerator.js` (seeded-генерация карты).
-- `src/pathfinding/PathFinder.js` — A* по четырём соседям со стоимостью клетки.
-- `src/libs/PriorityQueue.js` — бинарная куча со стабильным порядком для A*.
-- `src/scene/` — `Level.js` (оркестратор сцены), `SceneRenderer.js` (сетка и
-  месторождения), `CameraController.js` (bounds и зум).
+- `src/config/gameConfig.ts` — все константы MVP (мир, камера, экономика, часы) и
+  интерфейсы `GameConfig`, `ResourceVisual`, `WorldSize`.
+- `src/core/` — `GameClock.ts` (пауза и скорость), `Random.ts` (seeded RNG),
+  `Point.ts` (пара координат с `equals`).
+- `src/world/` — `Tile.ts` (клетка), `WorldMap.ts` (сетка 100 × 100, границы,
+  занятость, месторождения, стартовая зона), `Deposit.ts` (запас и добыча),
+  `MapGenerator.ts` (seeded-генерация карты).
+- `src/pathfinding/PathFinder.ts` — A* по четырём соседям со стоимостью клетки.
+- `src/libs/PriorityQueue.ts` — бинарная куча `PriorityQueue<T>` со стабильным порядком для A*.
+- `src/scene/` — `Level.ts` (оркестратор сцены), `SceneRenderer.ts` (сетка и
+  месторождения), `CameraController.ts` (bounds и зум), `depositVisual.ts`.
 - `src/components/` — Vue-обёртка (`App.vue` → `layouts/Main.vue` → `Game.vue`) с
   карточкой месторождения и индикатором паузы/скорости.
-- Тесты — Jest (`tests/unit`, `tests/integration`), покрытие 100 % (порог в
-  `package.json`).
+- Тесты — Jest (`tests/unit`, `tests/integration`), только `.test.ts`, покрытие 100 %
+  (порог в `package.json`); типы проверяет `npm run typecheck` (`vue-tsc`).
 
 ## 16. Открытые вопросы
 

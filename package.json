@@ -9,15 +9,21 @@
     "vue": "^3.5.46"
   },
   "scripts": {
-    "build": "npx webpack build --config webpack.config.js",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "typecheck:watch": "vue-tsc --noEmit --watch -p tsconfig.json",
+    "build": "npm run typecheck && npx webpack build --config webpack.config.js",
     "watch": "npx webpack watch --config webpack.config.js ",
     "start": "npx http-server ./dist/",
-    "tests": "jest",
-    "tests-coverage": "jest --coverage"
+    "tests": "npm run typecheck && jest",
+    "tests-coverage": "npm run typecheck && jest --coverage"
   },
   "devDependencies": {
     "@babel/core": "^7.14.0",
     "@babel/preset-env": "^7.16.11",
+    "@babel/preset-typescript": "^7.29.17",
+    "@types/jest": "^27.5.2",
+    "@types/node": "^22.20.7",
+    "@vue/compiler-sfc": "^3.5.46",
     "babel-loader": "^8.2.2",
     "css-loader": "^6.6.0",
     "html-webpack-plugin": "^5.5.0",
@@ -25,8 +31,9 @@
     "jest-canvas-mock": "^2.3.1",
     "sinon": "^13.0.0",
     "style-loader": "^4.0.0",
+    "typescript": "~5.9.3",
     "vue-loader": "^17.4.2",
-    "@vue/compiler-sfc": "^3.5.46",
+    "vue-tsc": "^3.3.14",
     "webpack": "^5.36.2",
     "webpack-cli": "^4.6.0"
   },
@@ -36,7 +43,7 @@
       "jest-canvas-mock"
     ],
     "collectCoverageFrom": [
-      "src/**/*.js"
+      "src/**/*.ts"
     ],
     "coverageThreshold": {
       "global": {
@@ -47,6 +54,8 @@
       }
     },
     "moduleFileExtensions": [
+      "ts",
+      "tsx",
       "js",
       "jsx"
     ],
@@ -57,8 +66,8 @@
       "node_modules/(?!(phaser4-rex-plugins)/)"
     ],
     "moduleNameMapper": {
-      "\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga)$": "<rootDir>/tests/mocks/fileMock.js",
-      "\\.(css|less)$": "<rootDir>/tests/mocks/styleMock.js",
+      "\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga)$": "<rootDir>/tests/mocks/fileMock.ts",
+      "\\.(css|less)$": "<rootDir>/tests/mocks/styleMock.ts",
       "^phaser$": "<rootDir>/node_modules/phaser/dist/phaser.js",
       "^@app(.*)$": "<rootDir>/src$1"
     }
