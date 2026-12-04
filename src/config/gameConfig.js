@@ -1,22 +1,61 @@
+import { ResourceType } from "@app/economy/ResourceType";
+
 const gameConfig = {
   world: {
+    seed: 1,
     tileSizePx: 50,
     widthTiles: 100,
     heightTiles: 100,
     widthPx: 5000,
     heightPx: 5000,
+    startZoneSizeTiles: 12,
     resourcesPerTypeTotal: 3000,
     depositsPerResource: 5,
     depositAmount: 600,
     newDepositAmount: 300,
+    depositShapeRadius: 1,
+    depositPlacementAttempts: 200,
     defaultTileCost: 3,
     roadTileCost: 1,
     roadSpeedMultiplier: 3,
+  },
+  camera: {
+    minZoom: 0.25,
+    maxZoom: 2,
+    zoomStep: 0.1,
+    panSpeedPxPerSecond: 600,
+  },
+  viewport: {
+    widthPx: 1075,
+    heightPx: 625,
   },
   resources: {
     starting: {
       stone: 250,
       steel: 80,
+    },
+    visuals: {
+      [ResourceType.STONE]: { shape: "circle", color: 0x9e9e9e },
+      [ResourceType.IRON_ORE]: { shape: "square", color: 0x8fa6b8 },
+      [ResourceType.COPPER_ORE]: { shape: "diamond", color: 0xc86a3c },
+      [ResourceType.URANIUM_ORE]: { shape: "triangle", color: 0x7fc34a },
+    },
+  },
+  scene: {
+    grid: {
+      strokeWidth: 1,
+      strokeColor: 0x000000,
+    },
+    deposit: {
+      sizeRatio: 0.8,
+      strokeWidth: 2,
+      strokeColor: 0x000000,
+      defaultColor: 0xffcc00,
+      // Reserved for the selected deposit outline only. Must stay unique across
+      // every rendered colour (resources, grid, default stroke) so the
+      // highlight never blends in; guarded by a test in gameConfig.test.js.
+      selectionColor: 0x90ee90,
+      selectionStrokeWidth: 3,
     },
   },
   units: {
@@ -72,6 +111,12 @@ const gameConfig = {
   },
   economy: {
     storageCapacity: 1000,
+    minableResources: [
+      ResourceType.STONE,
+      ResourceType.IRON_ORE,
+      ResourceType.COPPER_ORE,
+      ResourceType.URANIUM_ORE,
+    ],
   },
   energy: {
     hqBatteryCapacity: 500,

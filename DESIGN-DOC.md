@@ -238,11 +238,18 @@
 
 ## 15. Текущее состояние кода
 
-- `src/Level.js` — сцена Phaser: сетка, камера, клики, отображение пути.
-- `src/Builder.js`, `Point.js`, `Destination.js`, `Wall.js`, `Gate.js`, `Tower.js`,
-  `RobotFactory.js`, `ObjectFactory.js` — прототип юнитов и объектов.
-- `src/components/` — Vue-обёртка (`App.vue` → `layouts/Main.vue` → `Game.vue`).
-- `src/libs/PriorityQueue.js` — очередь для A*.
+- `src/config/gameConfig.js` — все константы MVP (мир, камера, экономика, часы).
+- `src/core/` — `GameClock.js` (пауза и скорость), `Random.js` (seeded RNG),
+  `Point.js` (пара координат с `equals`).
+- `src/world/` — `Tile.js` (клетка), `WorldMap.js` (сетка 100 × 100, границы,
+  занятость, месторождения, стартовая зона), `Deposit.js` (запас и добыча),
+  `MapGenerator.js` (seeded-генерация карты).
+- `src/pathfinding/PathFinder.js` — A* по четырём соседям со стоимостью клетки.
+- `src/libs/PriorityQueue.js` — бинарная куча со стабильным порядком для A*.
+- `src/scene/` — `Level.js` (оркестратор сцены), `SceneRenderer.js` (сетка и
+  месторождения), `CameraController.js` (bounds и зум).
+- `src/components/` — Vue-обёртка (`App.vue` → `layouts/Main.vue` → `Game.vue`) с
+  карточкой месторождения и индикатором паузы/скорости.
 - Тесты — Jest (`tests/unit`, `tests/integration`), покрытие 100 % (порог в
   `package.json`).
 

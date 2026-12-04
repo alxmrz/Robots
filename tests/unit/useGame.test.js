@@ -1,7 +1,8 @@
 const mockOnMounted = jest.fn();
 const mockOnBeforeUnmount = jest.fn();
 const mockDestroy = jest.fn();
-const mockSetPlayerChangeHandler = jest.fn();
+const mockSetSelectionChangeHandler = jest.fn();
+const mockSetSimulationChangeHandler = jest.fn();
 
 jest.mock('vue', () => {
     const actual = jest.requireActual('vue');
@@ -21,15 +22,20 @@ jest.mock('phaser', () => {
         __esModule: true,
         default: {
             AUTO: 'AUTO',
+            Scale: {
+                FIT: 'FIT',
+                CENTER_BOTH: 'CENTER_BOTH'
+            },
             Game: Game
         }
     };
 });
 
-jest.mock('@app/Level', () => ({
+jest.mock('@app/scene/Level', () => ({
     __esModule: true,
     default: jest.fn().mockImplementation(function () {
-        this.setPlayerChangeHandler = mockSetPlayerChangeHandler;
+        this.setSelectionChangeHandler = mockSetSelectionChangeHandler;
+        this.setSimulationChangeHandler = mockSetSimulationChangeHandler;
     })
 }));
 
@@ -48,10 +54,11 @@ beforeEach(function () {
     mockOnMounted.mockClear();
     mockOnBeforeUnmount.mockClear();
     mockDestroy.mockClear();
-    mockSetPlayerChangeHandler.mockClear();
+    mockSetSelectionChangeHandler.mockClear();
+    mockSetSimulationChangeHandler.mockClear();
 });
 
-test("mounted creates a Phaser game and wires the player handler", function () {
+test("mounted creates a Phaser game and wires both handlers", function () {
     useGame({ current: null });
 
     mountedCallback()();
@@ -61,19 +68,34 @@ test("mounted creates a Phaser game and wires the player handler", function () {
         type: 'AUTO',
         width: 1075,
         height: 625,
-        scene: expect.any(Object)
+        scene: expect.any(Object),
+        scale: {
+            mode: 'FIT',
+            autoCenter: 'CENTER_BOTH'
+        }
     });
-    expect(mockSetPlayerChangeHandler).toHaveBeenCalledWith(expect.any(Function));
+    expect(mockSetSelectionChangeHandler).toHaveBeenCalledWith(expect.any(Function));
+    expect(mockSetSimulationChangeHandler).toHaveBeenCalledWith(expect.any(Function));
 });
 
-test("player updates are exposed through a reactive ref", function () {
+test("selection updates are exposed through a reactive ref", function () {
     let game = useGame({ current: null });
     mountedCallback()();
-    let handler = mockSetPlayerChangeHandler.mock.calls[0][0];
+    let handler = mockSetSelectionChangeHandler.mock.calls[0][0];
 
-    handler({ name: 'Builder', x: 1, y: 2 });
+    handler({ resourceType: 'stone', amount: 600 });
 
-    expect(game.playerInfo.value).toStrictEqual({ name: 'Builder', x: 1, y: 2 });
+    expect(game.selectionInfo.value).toStrictEqual({ resourceType: 'stone', amount: 600 });
+});
+
+test("simulation updates are exposed through a reactive ref", function () {
+    let game = useGame({ current: null });
+    mountedCallback()();
+    let handler = mockSetSimulationChangeHandler.mock.calls[0][0];
+
+    handler({ paused: true, speed: 2 });
+
+    expect(game.simulation.value).toStrictEqual({ paused: true, speed: 2 });
 });
 
 test("mouse movement rounds the pointer coordinates", function () {
@@ -128,13 +150,14 @@ test("pointer leave resets the mouse coordinates", function () {
     expect(game.mouseY.value).toBe(0);
 });
 
-test("unmounting destroys the game and detaches the handler", function () {
+test("unmounting destroys the game and detaches the handlers", function () {
     useGame({ current: null });
     mountedCallback()();
 
     unmountedCallback()();
 
-    expect(mockSetPlayerChangeHandler).toHaveBeenLastCalledWith(null);
+    expect(mockSetSelectionChangeHandler).toHaveBeenLastCalledWith(null);
+    expect(mockSetSimulationChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockDestroy).toHaveBeenCalledWith(true);
 });
 
@@ -144,7 +167,8 @@ test("unmounting before mount is a no-op", function () {
     expect(() => unmountedCallback()()).not.toThrow();
 
     expect(mockDestroy).not.toHaveBeenCalled();
-    expect(mockSetPlayerChangeHandler).not.toHaveBeenCalled();
+    expect(mockSetSelectionChangeHandler).not.toHaveBeenCalled();
+    expect(mockSetSimulationChangeHandler).not.toHaveBeenCalled();
 });
 
 test("unmounting twice only destroys the game once", function () {

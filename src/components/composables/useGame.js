@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted, ref, unref } from 'vue';
 import Phaser from 'phaser';
-import Level from "@app/Level";
+import Level from "@app/scene/Level";
+import gameConfig from "@app/config/gameConfig";
 
 /**
  * Runs the Phaser game inside a Vue component and bridges the scene state to
@@ -10,68 +11,73 @@ import Level from "@app/Level";
  * @param {import('vue').Ref<HTMLElement|null>|HTMLElement} containerRef
  */
 export default function useGame(containerRef) {
-    const playerInfo = ref(null);
-    const mouseX = ref(0);
-    const mouseY = ref(0);
+  const selectionInfo = ref(null);
+  const simulation = ref({ paused: false, speed: gameConfig.clock.defaultSpeed });
+  const mouseX = ref(0);
+  const mouseY = ref(0);
 
-    let game = null;
-    let level = null;
+  let game = null;
+  let level = null;
 
-    function handlePlayerChange(info) {
-        playerInfo.value = info;
+  function handleSelectionChange(info) {
+    selectionInfo.value = info;
+  }
+
+  function handleSimulationChange(info) {
+    simulation.value = info;
+  }
+
+  onMounted(() => {
+    level = new Level();
+    level.setSelectionChangeHandler(handleSelectionChange);
+    level.setSimulationChangeHandler(handleSimulationChange);
+    game = createGame(unref(containerRef), level);
+  });
+
+  onBeforeUnmount(() => {
+    if (level) {
+      level.setSelectionChangeHandler(null);
+      level.setSimulationChangeHandler(null);
     }
-
-    onMounted(() => {
-        level = new Level();
-        level.setPlayerChangeHandler(handlePlayerChange);
-        game = createGame(unref(containerRef), level);
-    });
-
-    onBeforeUnmount(() => {
-        if (level) {
-            level.setPlayerChangeHandler(null);
-        }
-        if (game) {
-            game.destroy(true);
-        }
-        game = null;
-        level = null;
-    });
-
-    function onMouseMove() {
-        if (!game || !game.input || !game.input.mousePointer) return;
-        mouseX.value = Math.round(game.input.mousePointer.x);
-        mouseY.value = Math.round(game.input.mousePointer.y);
+    if (game) {
+      game.destroy(true);
     }
+    game = null;
+    level = null;
+  });
 
-    function onPointerLeave() {
-        mouseX.value = 0;
-        mouseY.value = 0;
-    }
+  function onMouseMove() {
+    if (!game || !game.input || !game.input.mousePointer) return;
+    mouseX.value = Math.round(game.input.mousePointer.x);
+    mouseY.value = Math.round(game.input.mousePointer.y);
+  }
 
-    return {
-        playerInfo,
-        mouseX,
-        mouseY,
-        onMouseMove,
-        onPointerLeave
-    };
+  function onPointerLeave() {
+    mouseX.value = 0;
+    mouseY.value = 0;
+  }
+
+  return {
+    selectionInfo,
+    simulation,
+    mouseX,
+    mouseY,
+    onMouseMove,
+    onPointerLeave
+  };
 }
 
 function createGame(parent, scene) {
-    return new Phaser.Game({
-        type: Phaser.AUTO,
-        parent: parent,
-        width: 1075,
-        height: 625,
-        physics: {
-            default: 'arcade',
-            arcade: {
-                fps: 60,
-                gravity: { y: 0 }
-            }
-        },
-        backgroundColor: 0xf4a460,
-        scene: scene
-    });
+  return new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: parent,
+    width: gameConfig.viewport.widthPx,
+    height: gameConfig.viewport.heightPx,
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH
+    },
+    backgroundColor: 0xf4a460,
+    scene: scene
+  });
 }

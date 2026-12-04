@@ -39,11 +39,23 @@ function sceneStubs() {
                 };
             },
             rectangle: function () {
-                return { destroy: function () {} };
+                return shapeStub();
+            },
+            circle: function () {
+                return circleStub();
+            },
+            polygon: function () {
+                return shapeStub();
+            },
+            text: function (x, y, text) {
+                return textStub(x, y, text);
             },
             graphics: function () {
                 return graphicsStub();
             }
+        },
+        cameras: {
+            main: cameraStub()
         },
         physics: {
             add: {
@@ -70,6 +82,7 @@ function sceneStubs() {
                 disableContextMenu: function () {}
             },
             keyboard: {
+                on: function () {},
                 createCursorKeys: function () {
                     return {
                         left: { isDown: false },
@@ -81,6 +94,80 @@ function sceneStubs() {
             }
         }
     };
+}
+
+/**
+ * Phaser `Camera` double: bounds and scroll state plus chainable setters.
+ */
+export function cameraStub() {
+    const camera = {
+        scrollX: 0,
+        scrollY: 0,
+        zoom: 1,
+        setBounds: jest.fn(function (x, y, width, height) {
+            camera.bounds = { x: x, y: y, width: width, height: height };
+            return camera;
+        }),
+        setZoom: jest.fn(function (zoom) {
+            camera.zoom = zoom;
+            return camera;
+        }),
+        getWorldPoint: jest.fn(function (x, y) {
+            return { x: x + camera.scrollX, y: y + camera.scrollY };
+        })
+    };
+
+    return camera;
+}
+
+/**
+ * Phaser `Arc` (circle) double: chainable setters plus `destroy`.
+ */
+export function circleStub() {
+    const circle = {
+        setStrokeStyle: jest.fn().mockReturnThis(),
+        setFillStyle: jest.fn().mockReturnThis(),
+        setOrigin: jest.fn().mockReturnThis(),
+        destroy: jest.fn()
+    };
+
+    return circle;
+}
+
+/**
+ * Phaser shape double (`Rectangle`, `Polygon`): chainable setters plus `destroy`.
+ */
+export function shapeStub() {
+    const shape = {
+        setStrokeStyle: jest.fn().mockReturnThis(),
+        setFillStyle: jest.fn().mockReturnThis(),
+        setOrigin: jest.fn().mockReturnThis(),
+        setPosition: jest.fn().mockReturnThis(),
+        destroy: jest.fn()
+    };
+
+    return shape;
+}
+
+/**
+ * Phaser `Text` double: keeps the text value, chainable setters plus `destroy`.
+ */
+export function textStub(x, y, text) {
+    const label = {
+        x: x,
+        y: y,
+        text: text,
+        setOrigin: jest.fn().mockReturnThis(),
+        setColor: jest.fn().mockReturnThis(),
+        setStyle: jest.fn().mockReturnThis(),
+        setText: jest.fn(function (value) {
+            label.text = value;
+            return label;
+        }),
+        destroy: jest.fn()
+    };
+
+    return label;
 }
 
 /**

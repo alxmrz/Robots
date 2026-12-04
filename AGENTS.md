@@ -8,7 +8,7 @@
 
 - JavaScript (ES modules), Phaser 4 (`phaser` `^4.2.1`), Vue 3, webpack 5. Точка входа —
   `src/main.js` (`createApp(App).mount('#app')`).
-- Движение билдера по пути — `MoveTo` из `phaser4-rex-plugins` `^4.2.0`.
+- Сцена — `src/scene/Level.js`; A* — доменный `src/pathfinding/PathFinder.js` (без Phaser).
 - SFC собираются `vue-loader` 17 с `@vue/compiler-sfc`; компоненты написаны на Composition
   API (`<script setup>`).
 - Источник истины по командам — `package.json` (секции `scripts` и `jest`).
@@ -47,17 +47,22 @@
 
 ## 4. Layout / wiring
 
-- `src/` — игровой код: `Level.js` (сцена), `Builder.js`, `Wall.js`, `Gate.js`, `Tower.js`,
-  `RobotFactory.js`, `Destination.js`, `ObjectFactory.js`, `Point.js`, `libs/PriorityQueue.js`.
+- `src/main.js` — точка входа (`createApp(App).mount('#app')`).
 - `src/config/` — `gameConfig.js`, единый модуль игровых констант (размеры, HP, стоимости,
-  скорости, ресурсы, рецепты, лимиты).
-- `src/core/` — основа симуляции: `GameClock.js` (пауза, скорости, игровое время) и
-  `Random.js` (seeded RNG для генерации мира).
-- `src/economy/` — экономика: `ResourceType.js` (канонический список ресурсов MVP).
+  скорости, ресурсы, рецепты, лимиты, seed, стартовая зона, камера, вьюпорт).
+- `src/core/` — основа симуляции: `GameClock.js` (пауза, скорости, игровое время),
+  `Random.js` (seeded RNG для генерации мира) и `Point.js` (пара координат с `equals`).
+- `src/world/` — доменная модель карты: `Tile.js` (клетка), `WorldMap.js` (сетка 100 × 100,
+  границы, занятость, месторождения, стартовая зона), `Deposit.js` (запас и добыча),
+  `MapGenerator.js` (seeded-генерация).
+- `src/pathfinding/` — `PathFinder.js` (A* по четырём соседям); очередь — `src/libs/PriorityQueue.js`.
+- `src/scene/` — Phaser-адаптеры: `Level.js` (сцена), `SceneRenderer.js` (сетка и
+  месторождения), `CameraController.js` (bounds, зум, панорамирование).
 - `src/components/` — Vue-обёртка на Composition API: `App.vue` → `layouts/Main.vue` →
-  `Game.vue`; `composables/useGame.js` создаёт `Phaser.Game` после монтирования и
-  уничтожает его при размонтировании, отдавая сцене колбэк для данных о выбранном объекте.
-- `tests/` — Jest-тесты (`tests/unit`) и стабы сцены (`tests/helpers/scene.js`).
+  `Game.vue`; `composables/useGame.js` создаёт `Phaser.Game` с `scene/Level` после
+  монтирования и отдаёт сцене колбэки выбора и симуляции.
+- `tests/` — Jest-тесты (`tests/unit`, `tests/integration`) и стабы сцены
+  (`tests/helpers/scene.js`).
 - `public/` — HTML-шаблон для `HtmlWebpackPlugin`; сборка кладётся в `dist/`.
 - `openspec/` — спеки и изменения (spec-driven workflow).
 - Конфиги: `webpack.config.js`, `babel.config.js`, секция `jest` в `package.json`.

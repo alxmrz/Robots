@@ -1,0 +1,61 @@
+import Tile from "@app/world/Tile";
+import gameConfig from "@app/config/gameConfig";
+
+function fakeDeposit() {
+  return { getResourceType: () => "stone" };
+}
+
+test("новая клетка свободна и стоит из конфига", function () {
+  const tile = new Tile(3, 4);
+
+  expect(tile.getX()).toBe(3);
+  expect(tile.getY()).toBe(4);
+  expect(tile.isOccupied()).toBe(false);
+  expect(tile.getCost()).toBe(gameConfig.world.defaultTileCost);
+  expect(tile.getDeposit()).toBeNull();
+  expect(tile.hasDeposit()).toBe(false);
+});
+
+test("occupy делает клетку занятой", function () {
+  const tile = new Tile(0, 0);
+
+  tile.occupy();
+
+  expect(tile.isOccupied()).toBe(true);
+});
+
+test("повторный occupy идемпотентен", function () {
+  const tile = new Tile(0, 0);
+
+  tile.occupy();
+  expect(() => tile.occupy()).not.toThrow();
+  expect(tile.isOccupied()).toBe(true);
+});
+
+test("setCost меняет стоимость", function () {
+  const tile = new Tile(0, 0);
+
+  tile.setCost(gameConfig.world.roadTileCost);
+
+  expect(tile.getCost()).toBe(gameConfig.world.roadTileCost);
+});
+
+test("месторождение привязывается к клетке", function () {
+  const deposit = fakeDeposit();
+  const tile = new Tile(1, 1);
+
+  tile.setDeposit(deposit);
+
+  expect(tile.getDeposit()).toBe(deposit);
+  expect(tile.hasDeposit()).toBe(true);
+});
+
+test("setDeposit(null) снимает привязку", function () {
+  const tile = new Tile(1, 1);
+
+  tile.setDeposit(fakeDeposit());
+  tile.setDeposit(null);
+
+  expect(tile.getDeposit()).toBeNull();
+  expect(tile.hasDeposit()).toBe(false);
+});
