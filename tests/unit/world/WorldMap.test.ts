@@ -3,6 +3,7 @@ import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import Tile from "@app/world/Tile";
 import gameConfig from "@app/config/gameConfig";
+import { makeBuilding } from "../../helpers/buildings";
 
 const SIZE = gameConfig.world.tileSizePx;
 
@@ -162,4 +163,49 @@ test("стартовая зона", function () {
   expect(map.isStartZone(bounds.x + bounds.width, bounds.y)).toBe(false);
   expect(map.isStartZone(0, 0)).toBe(false);
   expect(map.isStartZone(-1, -1)).toBe(false);
+});
+
+test("addBuilding занимает footprint", function () {
+  const map = makeMap();
+  const building = makeBuilding("warehouse", 10, 10);
+  map.addBuilding(building);
+
+  expect(tileAt(map, 10, 10).isOccupied()).toBe(true);
+  expect(tileAt(map, 11, 10).isOccupied()).toBe(true);
+  expect(tileAt(map, 10, 11).isOccupied()).toBe(true);
+  expect(tileAt(map, 11, 11).isOccupied()).toBe(true);
+  expect(tileAt(map, 12, 10).isOccupied()).toBe(false);
+  expect(tileAt(map, 10, 12).isOccupied()).toBe(false);
+  expect(map.isFree(10, 10)).toBe(false);
+});
+
+test("getBuildingAt", function () {
+  const map = makeMap();
+  const building = makeBuilding("warehouse", 10, 10);
+  map.addBuilding(building);
+
+  expect(map.getBuildingAt(10, 10)).toBe(building);
+  expect(map.getBuildingAt(11, 11)).toBe(building);
+  expect(map.getBuildingAt(20, 20)).toBeNull();
+  expect(map.getBuildingAt(100, 0)).toBeNull();
+});
+
+test("getBuildings порядок", function () {
+  const map = makeMap();
+  const first = makeBuilding("warehouse", 10, 10);
+  const second = makeBuilding("mine", 20, 20);
+  map.addBuilding(first);
+  map.addBuilding(second);
+
+  expect(map.getBuildings()).toEqual([first, second]);
+  expect(map.getBuildings()).not.toBe(map.getBuildings());
+});
+
+test("addBuilding игнорирует клетки за границей", function () {
+  const map = makeMap();
+  const building = makeBuilding("warehouse", 99, 99);
+
+  expect(() => map.addBuilding(building)).not.toThrow();
+  expect(map.getBuildingAt(99, 99)).toBe(building);
+  expect(map.isFree(0, 0)).toBe(true);
 });

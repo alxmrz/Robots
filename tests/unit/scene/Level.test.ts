@@ -2,9 +2,10 @@ import Phaser from "phaser";
 import Level from "@app/scene/Level";
 import gameConfig from "@app/config/gameConfig";
 import { withSceneStubs } from "../../helpers/scene";
-import type { CameraLike, MockedFactories } from "../../helpers/scene";
+import type { CameraLike, MockedFactories, TextStub } from "../../helpers/scene";
 import type { DepositShape } from "@app/scene/SceneRenderer";
 import type SceneRenderer from "@app/scene/SceneRenderer";
+import type { SelectedInfo } from "@app/scene/Level";
 
 interface Chainable {
   setOrigin: jest.Mock;
@@ -12,6 +13,8 @@ interface Chainable {
   setCellPadding: jest.Mock;
   setFillStyle: jest.Mock;
   setColor: jest.Mock;
+  setPosition: jest.Mock;
+  setText: jest.Mock;
 }
 
 interface Pointer {
@@ -46,7 +49,9 @@ function createLevel(): LevelHarness {
   level.add.circle = jest.fn().mockReturnValue(chainable());
   level.add.rectangle = jest.fn().mockReturnValue(chainable());
   level.add.polygon = jest.fn().mockReturnValue(chainable());
-  level.add.text = jest.fn().mockReturnValue(chainable());
+  level.add.text = jest.fn().mockImplementation((x: number, y: number, text: string) =>
+    textStub(x, y, text)
+  );
   level.input.on = jest.fn();
   level.input.keyboard.on = jest.fn();
   level.events.once = jest.fn();
@@ -54,17 +59,43 @@ function createLevel(): LevelHarness {
   return level;
 }
 
+function textStub(
+  x: number,
+  y: number,
+  text: string
+): Chainable & { x: number; y: number; text: string } {
+  const label = { x, y, text } as Chainable & { x: number; y: number; text: string };
+
+  Object.assign(label, chainable());
+  Object.assign(label, {
+    x,
+    y,
+    text,
+    setText: jest.fn(function (this: { text: string }, value: string) {
+      this.text = value;
+      return this;
+    }),
+  });
+
+  return label;
+}
+
 function chainable(): Chainable {
   const target = {} as Chainable;
-  target.setOrigin = jest.fn().mockReturnValue(target);
-  target.setStrokeStyle = jest.fn().mockReturnValue(target);
-  target.setCellPadding = jest.fn().mockReturnValue(target);
-  target.setFillStyle = jest.fn().mockReturnValue(target);
-  target.setColor = jest.fn().mockReturnValue(target);
+  target.setOrigin = jest.fn().mockReturnThis();
+  target.setStrokeStyle = jest.fn().mockReturnThis();
+  target.setCellPadding = jest.fn().mockReturnThis();
+  target.setFillStyle = jest.fn().mockReturnThis();
+  target.setColor = jest.fn().mockReturnThis();
+  target.setPosition = jest.fn().mockReturnThis();
+  target.setText = jest.fn().mockReturnThis();
+
   return target;
 }
 
-function cursors(pressed: { left?: boolean; right?: boolean; up?: boolean; down?: boolean } = {}): Phaser.Types.Input.Keyboard.CursorKeys {
+function cursors(
+  pressed: { left?: boolean; right?: boolean; up?: boolean; down?: boolean } = {}
+): Phaser.Types.Input.Keyboard.CursorKeys {
   return {
     left: { isDown: !!pressed.left },
     right: { isDown: !!pressed.right },
@@ -92,7 +123,25 @@ function pointerAt(call: unknown[], camera: { scrollX: number; scrollY: number }
   };
 }
 
-test("create строит карту из seed и рисует все 20 месторождений", function () {
+function buildingCenter(level: LevelHarness): Pointer {
+  const building = level.world!.getBuildings()[0]!;
+  const tileSize = gameConfig.world.tileSizePx;
+  const x = (building.getX() + building.getWidth() / 2) * tileSize;
+  const y = (building.getY() + building.getHeight() / 2) * tileSize;
+
+  return pointerAtWorld(x, y);
+}
+
+function buildingCenterOf(level: LevelHarness, type: string): Pointer {
+  const building = level.world!.getBuildings().find((candidate) => candidate.getType() === type)!;
+  const tileSize = gameConfig.world.tileSizePx;
+  const x = (building.getX() + building.getWidth() / 2) * tileSize;
+  const y = (building.getY() + building.getHeight() / 2) * tileSize;
+
+  return pointerAtWorld(x, y);
+}
+
+test("create строит мир и рендерит", function () {
   const level = createLevel();
 
   level.create();
@@ -100,11 +149,12 @@ test("create строит карту из seed и рисует все 20 мес�
   expect(level.add.grid).toHaveBeenCalledTimes(1);
   expect(level.add.grid.mock.calls[0][2]).toBe(gameConfig.world.widthPx);
   expect(level.add.grid.mock.calls[0][3]).toBe(gameConfig.world.heightPx);
-  expect(totalShapes(level)).toBe(20);
-  expect(level.add.text).not.toHaveBeenCalled();
+  expect(totalShapes(level)).toBe(20 + 2 + 6);
+  expect(level.add.text).toHaveBeenCalled();
   expect(level.input.on).toHaveBeenCalledWith("pointerdown", level.handlePointerDown, level);
   expect(level.input.keyboard.on).toHaveBeenCalledWith("keydown", level.handleKeyDown, level);
   expect(level.events.once).toHaveBeenCalledWith("shutdown", level.handleShutdown, level);
+  expect(level.requireWorld().getBuildings()).toHaveLength(2);
 });
 
 function totalShapes(level: LevelHarness): number {
@@ -124,9 +174,38 @@ test("клик по месторождению выбирает его", functio
 
   level.handlePointerDown(pointerAt(circle, level.cameras.main));
 
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "deposit" }>;
   expect(handler).toHaveBeenCalledTimes(1);
-  expect(level.getSelectionInfo()).toStrictEqual(handler.mock.calls[0][0]);
-  expect(level.getSelectionInfo()!.amount).toBe(gameConfig.world.depositAmount);
+  expect(info.kind).toBe("deposit");
+  expect(info.deposit.amount).toBe(gameConfig.world.depositAmount);
+});
+
+test("клик по зданию выбирает его", function () {
+  const level = createLevel();
+  level.create();
+  const handler = jest.fn();
+  level.setSelectionChangeHandler(handler);
+
+  level.handlePointerDown(buildingCenter(level));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
+  expect(info.kind).toBe("building");
+  expect(info.building.type).toBe("hq");
+  expect(info.building.state).toBe("active");
+  expect(info.building.hp).toBe(info.building.maxHp);
+  expect(handler).toHaveBeenLastCalledWith({ kind: "building", building: info.building });
+});
+
+test("клик по зданию после месторождения переключает выбор", function () {
+  const level = createLevel();
+  level.create();
+  const circle = circleCall(level);
+
+  level.handlePointerDown(pointerAt(circle, level.cameras.main));
+  level.handlePointerDown(buildingCenter(level));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
+  expect(info.kind).toBe("building");
 });
 
 test("клик по месторождению после панорамирования учитывает камеру", function () {
@@ -159,14 +238,152 @@ test("выбор месторождения подсвечивает его гр
   );
 });
 
-test("клик по свободной клетке сбрасывает выбор", function () {
+test("выбор здания подсвечивает его границу", function () {
   const level = createLevel();
   level.create();
-  const circle = circleCall(level);
+  const selectSpy = jest.spyOn(level.sceneRenderer!, "selectBuilding");
+
+  level.handlePointerDown(buildingCenter(level));
+
+  expect(selectSpy).toHaveBeenCalledTimes(1);
+  expect(level.sceneRenderer!.getSelectedBuilding()).not.toBeNull();
+});
+
+test("клик по юниту выбирает его", function () {
+  const level = createLevel();
+  level.create();
+  const handler = jest.fn();
+  level.setSelectionChangeHandler(handler);
+  const unit = level.requireWorld().getUnits()[0]!;
+  const cell = unit.getPosition();
+  const center = level.requireMap().cellToPixels(cell.getX(), cell.getY());
+  const camera = level.cameras.main;
+
+  level.handlePointerDown(pointerAt([center.getX(), center.getY()], camera));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "unit" }>;
+  expect(info.kind).toBe("unit");
+  expect(info.unit.type).toBe(unit.getType());
+  expect(info.unit.hp).toBe(unit.getHp());
+  expect(handler).toHaveBeenLastCalledWith({ kind: "unit", unit: info.unit });
+});
+
+test("клик по юниту подсвечивает его", function () {
+  const level = createLevel();
+  level.create();
+  const unit = level.requireWorld().getUnits()[0]!;
+  const selectSpy = jest.spyOn(level.sceneRenderer!, "selectUnit");
+  const cell = unit.getPosition();
+  const center = level.requireMap().cellToPixels(cell.getX(), cell.getY());
+
+  level.handlePointerDown(pointerAt([center.getX(), center.getY()], level.cameras.main));
+
+  expect(selectSpy).toHaveBeenCalledWith(unit);
+  expect(level.sceneRenderer!.getSelectedUnit()).toBe(unit);
+});
+
+test("клик по зданию снимает выбор юнита", function () {
+  const level = createLevel();
+  level.create();
+  const unit = level.requireWorld().getUnits()[0]!;
+  const cell = unit.getPosition();
+  const center = level.requireMap().cellToPixels(cell.getX(), cell.getY());
+
+  level.handlePointerDown(pointerAt([center.getX(), center.getY()], level.cameras.main));
+  level.handlePointerDown(buildingCenter(level));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
+  expect(info.kind).toBe("building");
+  expect(level.sceneRenderer!.getSelectedUnit()).toBeNull();
+});
+
+test("create не отдаёт склад, пока объект не выбран", function () {
+  const level = createLevel();
+  const handler = jest.fn();
+  level.setStoreChangeHandler(handler);
+
+  level.create();
+
+  expect(handler).toHaveBeenCalledTimes(1);
+  expect(handler).toHaveBeenCalledWith(null);
+  expect(level.getStoreInfo()).toBeNull();
+});
+
+test("клик по складу отдаёт снимок его запасов", function () {
+  const level = createLevel();
+  level.create();
+  const handler = jest.fn();
+  level.setStoreChangeHandler(handler);
+
+  level.handlePointerDown(buildingCenterOf(level, "warehouse"));
+
+  const info = level.getStoreInfo()!;
+  expect(handler).toHaveBeenLastCalledWith(info);
+  expect(info.used).toBe(
+    gameConfig.resources.starting.stone + gameConfig.resources.starting.steel
+  );
+  expect(info.amounts.stone).toBe(gameConfig.resources.starting.stone);
+});
+
+test("клик по штабу не отдаёт склад", function () {
+  const level = createLevel();
+  level.create();
+  const handler = jest.fn();
+  level.setStoreChangeHandler(handler);
+
+  level.handlePointerDown(buildingCenterOf(level, "hq"));
+
+  expect(handler).toHaveBeenLastCalledWith(null);
+  expect(level.getStoreInfo()).toBeNull();
+});
+
+test("клик по юниту не отдаёт склад", function () {
+  const level = createLevel();
+  level.create();
+  const handler = jest.fn();
+  level.setStoreChangeHandler(handler);
+  const cell = level.requireWorld().getUnits()[0]!.getPosition();
+  const center = level.requireMap().cellToPixels(cell.getX(), cell.getY());
+
+  level.handlePointerDown(pointerAt([center.getX(), center.getY()], level.cameras.main));
+
+  expect(handler).toHaveBeenLastCalledWith(null);
+});
+
+test("тик обновляет снимок выбранного склада", function () {
+  const level = createLevel();
+  const handler = jest.fn();
+  level.setStoreChangeHandler(handler);
+  level.create();
+  level.handlePointerDown(buildingCenterOf(level, "warehouse"));
+  handler.mockClear();
+
+  level.update(0, 1000);
+
+  expect(handler).toHaveBeenCalledTimes(1);
+  expect(handler.mock.calls[0]![0].capacity).toBe(gameConfig.economy.storageCapacity);
+});
+
+test("снимок склада без подписчика не падает", function () {
+  const level = createLevel();
+  level.create();
+
+  expect(() => level.notifyStore()).not.toThrow();
+});
+
+test("advanceWorld без мира не падает", function () {
+  const level = createLevel();
+
+  expect(() => level.advanceWorld(1000)).not.toThrow();
+});
+
+test("клик по пустой клетке сбрасывает выбор", function () {
+  const level = createLevel();
+  level.create();
   const handler = jest.fn();
   level.setSelectionChangeHandler(handler);
 
-  level.handlePointerDown(pointerAt(circle, level.cameras.main));
+  level.handlePointerDown(buildingCenter(level));
   level.handlePointerDown(pointerAtWorld(25, 25));
 
   expect(level.getSelectionInfo()).toBeNull();
@@ -185,7 +402,7 @@ test("клик по другому месторождению", function () {
   level.handlePointerDown(pointerAt(second, level.cameras.main));
 
   expect(handler).toHaveBeenCalledTimes(2);
-  expect(level.getSelectionInfo()).toStrictEqual(handler.mock.calls[1][0]);
+  expect(level.getSelectionInfo()).toStrictEqual(handler.mock.calls[1]![0]);
 });
 
 test("SPACE переключает паузу", function () {
@@ -249,26 +466,31 @@ test("колесо с нулевым сдвигом игнорируется", f
   expect(level.cameras.main.zoom).toBe(1);
 });
 
-test("update тикает часы и панорамирует", function () {
+test("update тикает мир и панорамирует", function () {
   const level = createLevel();
   level.create();
   level.cursors = cursors({ right: true, down: true });
+  const update = jest.spyOn(level.requireWorld(), "update");
 
   level.update(0, 1000);
 
   expect(level.clock.getTime()).toBe(1000);
+  expect(update).toHaveBeenCalledWith(1000);
   expect(level.cameras.main.scrollX).toBe(gameConfig.camera.panSpeedPxPerSecond);
   expect(level.cameras.main.scrollY).toBe(gameConfig.camera.panSpeedPxPerSecond);
 });
 
-test("update при паузе не двигает камеру", function () {
+test("пауза останавливает мир и камеру", function () {
   const level = createLevel();
   level.create();
   level.cursors = cursors({ right: true });
   level.clock.pause();
+  const update = jest.spyOn(level.requireWorld(), "update");
 
   level.update(0, 1000);
 
+  expect(update).not.toHaveBeenCalled();
+  expect(level.clock.getTime()).toBe(0);
   expect(level.cameras.main.scrollX).toBe(0);
 });
 
@@ -351,6 +573,7 @@ test("handleShutdown сбрасывает обработчики и выбор",
 
   expect(level.getSelectionInfo()).toBeNull();
   expect(() => level.handleKeyDown(keyEvent("2"))).not.toThrow();
+  expect(() => level.requireWorld()).toThrow("мир ещё не создан");
 });
 
 test("requireMap до create сообщает, что карта не создана", function () {
@@ -376,4 +599,12 @@ test("requireKeyboard без клавиатуры сообщает, что он�
   level.input.keyboard = undefined as unknown as LevelInputStub["keyboard"];
 
   expect(() => level.requireKeyboard()).toThrow("клавиатура недоступна");
+});
+
+test("подсветка без рендерера не падает", function () {
+  const level = createLevel();
+  level.world = null;
+  level.selection = null;
+
+  expect(() => level.highlightSelection(null)).not.toThrow();
 });

@@ -4,7 +4,17 @@ import path from "path";
 const ROOT = path.resolve(__dirname, "../../..");
 const SOURCE_ROOT = path.join(ROOT, "src");
 
-const DOMAIN_DIRECTORIES = ["config", "core", "economy", "libs", "pathfinding", "world"];
+const DOMAIN_DIRECTORIES = [
+  "buildings",
+  "config",
+  "construction",
+  "core",
+  "economy",
+  "libs",
+  "pathfinding",
+  "units",
+  "world",
+];
 const ADAPTER_DIRECTORIES = ["scene", "components"];
 
 const ENGINE_IMPORT = /from\s+["'](phaser|vue|@app\/scene|@app\/components)/;

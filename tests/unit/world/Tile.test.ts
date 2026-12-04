@@ -3,6 +3,7 @@ import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import { ResourceType } from "@app/economy/ResourceType";
 import gameConfig from "@app/config/gameConfig";
+import { makeBuilding } from "../../helpers/buildings";
 
 function fakeDeposit(): Deposit {
   return new Deposit(ResourceType.STONE, 10, [new Point(0, 0)]);
@@ -62,3 +63,26 @@ test("setDeposit(null) снимает привязку", function () {
   expect(tile.getDeposit()).toBeNull();
   expect(tile.hasDeposit()).toBe(false);
 });
+
+test("новая клетка не содержит здания", function () {
+  const tile = new Tile(2, 3);
+
+  expect(tile.getBuilding()).toBeNull();
+  expect(tile.hasBuilding()).toBe(false);
+});
+
+test("привязка здания к клетке", function () {
+  const tile = new Tile(5, 5);
+  const building = makeBuilding("warehouse", 5, 5);
+
+  tile.setBuilding(building);
+
+  expect(tile.getBuilding()).toBe(building);
+  expect(tile.hasBuilding()).toBe(true);
+
+  tile.setBuilding(null);
+
+  expect(tile.getBuilding()).toBeNull();
+  expect(tile.hasBuilding()).toBe(false);
+});
+

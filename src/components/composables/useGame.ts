@@ -3,11 +3,12 @@ import type { MaybeRef, Ref } from "vue";
 import Phaser from "phaser";
 import Level from "@app/scene/Level";
 import gameConfig from "@app/config/gameConfig";
-import type { DepositInfo } from "@app/world/Deposit";
-import type { SimulationInfo } from "@app/scene/Level";
+import type { SelectedInfo, SimulationInfo } from "@app/scene/Level";
+import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
 
 export interface UseGameReturn {
-  selectionInfo: Ref<DepositInfo | null>;
+  selectionInfo: Ref<SelectedInfo | null>;
+  storeInfo: Ref<ResourceStoreInfo | null>;
   simulation: Ref<SimulationInfo>;
   mouseX: Ref<number>;
   mouseY: Ref<number>;
@@ -21,7 +22,8 @@ export interface UseGameReturn {
  * plain data, so Vue never proxies game objects.
  */
 export default function useGame(containerRef: MaybeRef<HTMLElement | null>): UseGameReturn {
-  const selectionInfo = ref<DepositInfo | null>(null);
+  const selectionInfo = ref<SelectedInfo | null>(null);
+  const storeInfo = ref<ResourceStoreInfo | null>(null);
   const simulation = ref<SimulationInfo>({
     paused: false,
     speed: gameConfig.clock.defaultSpeed,
@@ -32,8 +34,12 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
   let game: Phaser.Game | null = null;
   let level: Level | null = null;
 
-  function handleSelectionChange(info: DepositInfo | null): void {
+  function handleSelectionChange(info: SelectedInfo | null): void {
     selectionInfo.value = info;
+  }
+
+  function handleStoreChange(info: ResourceStoreInfo | null): void {
+    storeInfo.value = info;
   }
 
   function handleSimulationChange(info: SimulationInfo): void {
@@ -43,6 +49,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
   onMounted(() => {
     level = new Level();
     level.setSelectionChangeHandler(handleSelectionChange);
+    level.setStoreChangeHandler(handleStoreChange);
     level.setSimulationChangeHandler(handleSimulationChange);
     game = createGame(unref(containerRef), level);
   });
@@ -50,6 +57,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
   onBeforeUnmount(() => {
     if (level) {
       level.setSelectionChangeHandler(null);
+      level.setStoreChangeHandler(null);
       level.setSimulationChangeHandler(null);
     }
     if (game) {
@@ -76,6 +84,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
 
   return {
     selectionInfo,
+    storeInfo,
     simulation,
     mouseX,
     mouseY,

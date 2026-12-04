@@ -26,6 +26,19 @@ export interface UnitCost {
   seconds: number;
 }
 
+export interface BuildingVisual {
+  defaultColor: number;
+  strokeColor: number;
+  strokeWidth: number;
+  labelColor: number;
+}
+
+export interface UnitVisual {
+  radius: number;
+  builderColor: number;
+  truckColor: number;
+}
+
 export interface GameConfig {
   world: {
     seed: number;
@@ -72,6 +85,8 @@ export interface GameConfig {
       selectionColor: number;
       selectionStrokeWidth: number;
     };
+    buildings: BuildingVisual;
+    units: UnitVisual;
   };
   units: {
     starting: {
@@ -97,6 +112,10 @@ export interface GameConfig {
     sizes: Record<string, WorldSize>;
     hp: Record<string, number>;
     priorities: Record<string, number>;
+    costs: Record<string, Partial<Record<ResourceType, number>>>;
+    buildSeconds: Record<string, number>;
+    requiresDeposit: string[];
+    energySources: string[];
   };
   economy: {
     storageCapacity: number;
@@ -119,6 +138,10 @@ export interface GameConfig {
   };
   planner: {
     intervalMs: number;
+  };
+  director: {
+    intervalMs: number;
+    buildings: string[];
   };
   clock: {
     defaultSpeed: number;
@@ -183,6 +206,17 @@ const gameConfig: GameConfig = {
       selectionColor: 0x90ee90,
       selectionStrokeWidth: 3,
     },
+    buildings: {
+      defaultColor: 0x78909c,
+      strokeColor: 0x000000,
+      strokeWidth: 2,
+      labelColor: 0xffffff,
+    },
+    units: {
+      radius: 12,
+      builderColor: 0x42a5f5,
+      truckColor: 0xffa726,
+    },
   },
   units: {
     starting: {
@@ -234,6 +268,28 @@ const gameConfig: GameConfig = {
       converter: 5,
       powerLine: 3,
     },
+    costs: {
+      hq: { stone: 1500, steel: 1000 },
+      warehouse: { stone: 50, steel: 20 },
+      mine: { stone: 10, steel: 5 },
+      factory: { stone: 20, steel: 10 },
+      converter: { stone: 15, steel: 15 },
+      powerPlant: { stone: 50, steel: 50 },
+      powerLine: { stone: 5, steel: 1 },
+      road: { stone: 1 },
+    },
+    buildSeconds: {
+      hq: 30,
+      warehouse: 15,
+      mine: 10,
+      factory: 20,
+      converter: 15,
+      powerPlant: 20,
+      powerLine: 5,
+      road: 3,
+    },
+    requiresDeposit: ["mine"],
+    energySources: ["hq", "powerPlant"],
   },
   economy: {
     storageCapacity: 1000,
@@ -260,8 +316,8 @@ const gameConfig: GameConfig = {
   },
   production: {
     mine: {
-      amount: 10,
-      seconds: 10,
+      amount: 1,
+      seconds: 1,
     },
     recipes: {
       steel: { inputs: { iron_ore: 2 }, output: { steel: 1 }, seconds: 4 },
@@ -271,6 +327,10 @@ const gameConfig: GameConfig = {
   },
   planner: {
     intervalMs: 2000,
+  },
+  director: {
+    intervalMs: 5000,
+    buildings: ["mine", "warehouse"],
   },
   clock: {
     defaultSpeed: 1,

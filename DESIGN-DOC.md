@@ -213,7 +213,10 @@
 - Vue-обёртка поверх Phaser: панель состояния (ресурсы, энергия, население, скорость),
   пауза/скорость.
 - Клик по объекту открывает карточку с его параметрами (как в текущем прототипе),
-  включая текущую прочность здания.
+  включая текущую прочность здания и занятость юнита.
+- Панель показывает склад выбранного объекта: для выбранного здания-склада — его
+  занято/ёмкость и остатки по каждому ресурсу; для остального выбора — «склад не выбран».
+  Каждый склад хранит свои ресурсы отдельно.
 - Панель «режима бога»: метеорит, удаление здания, добавление месторождения.
 - Отладочный слой: сетка, пути, радиусы ЛЭП.
 
@@ -238,19 +241,27 @@
 
 ## 15. Текущее состояние кода
 
-- `src/config/gameConfig.ts` — все константы MVP (мир, камера, экономика, часы) и
-  интерфейсы `GameConfig`, `ResourceVisual`, `WorldSize`.
+- `src/config/gameConfig.ts` — все константы MVP (мир, камера, экономика, здания,
+  директор, часы) и интерфейсы `GameConfig`, `ResourceVisual`, `WorldSize`,
+  `BuildingVisual`, `UnitVisual`.
 - `src/core/` — `GameClock.ts` (пауза и скорость), `Random.ts` (seeded RNG),
-  `Point.ts` (пара координат с `equals`).
-- `src/world/` — `Tile.ts` (клетка), `WorldMap.ts` (сетка 100 × 100, границы,
-  занятость, месторождения, стартовая зона), `Deposit.ts` (запас и добыча),
+  `Point.ts` (пара координат с `equals`), `GameWorld.ts` (стартовая расстановка,
+  выдача задач строителям, списание сметы, стройка/ремонт, добыча).
+- `src/buildings/` — `BuildingType.ts`, `BuildingDefinition.ts`, `BuildingRegistry.ts`,
+  `Building.ts`, `BuildingPlacement.ts`, `MineProduction.ts`.
+- `src/construction/` — `ConstructionTask.ts`, `ConstructionQueue.ts`, `DebugDirector.ts`.
+- `src/units/` — `Unit.ts`, `Builder.ts`.
+- `src/economy/` — `ResourceType.ts`, `ResourceStore.ts`.
+- `src/world/` — `Tile.ts` (клетка, занятость, здание), `WorldMap.ts` (сетка 100 × 100,
+  границы, занятость, месторождения, стартовая зона, здания), `Deposit.ts` (запас и добыча),
   `MapGenerator.ts` (seeded-генерация карты).
 - `src/pathfinding/PathFinder.ts` — A* по четырём соседям со стоимостью клетки.
 - `src/libs/PriorityQueue.ts` — бинарная куча `PriorityQueue<T>` со стабильным порядком для A*.
-- `src/scene/` — `Level.ts` (оркестратор сцены), `SceneRenderer.ts` (сетка и
-  месторождения), `CameraController.ts` (bounds и зум), `depositVisual.ts`.
+- `src/scene/` — `Level.ts` (оркестратор сцены, составной выбор, тик `GameWorld`),
+  `SceneRenderer.ts` (сетка, месторождения, здания, юниты), `CameraController.ts`
+  (bounds и зум), `depositVisual.ts`.
 - `src/components/` — Vue-обёртка (`App.vue` → `layouts/Main.vue` → `Game.vue`) с
-  карточкой месторождения и индикатором паузы/скорости.
+  карточкой объекта (месторождение, здание или юнит) и индикатором паузы/скорости.
 - Тесты — Jest (`tests/unit`, `tests/integration`), только `.test.ts`, покрытие 100 %
   (порог в `package.json`); типы проверяет `npm run typecheck` (`vue-tsc`).
 

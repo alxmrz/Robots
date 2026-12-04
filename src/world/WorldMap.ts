@@ -2,6 +2,7 @@ import gameConfig from "@app/config/gameConfig";
 import Tile from "@app/world/Tile";
 import Point from "@app/core/Point";
 import type Deposit from "@app/world/Deposit";
+import type Building from "@app/buildings/Building";
 
 export interface Rect {
   x: number;
@@ -23,12 +24,15 @@ export default class WorldMap {
 
   startZone: Rect;
 
+  buildings: Building[];
+
   constructor() {
     this.widthTiles = gameConfig.world.widthTiles;
     this.heightTiles = gameConfig.world.heightTiles;
     this.tileSizePx = gameConfig.world.tileSizePx;
     this.tiles = this.createTiles();
     this.deposits = [];
+    this.buildings = [];
     this.startZone = this.createStartZone();
   }
 
@@ -129,6 +133,34 @@ export default class WorldMap {
     }
 
     return tile.getDeposit();
+  }
+
+  addBuilding(building: Building): void {
+    this.buildings.push(building);
+    building.getCells().forEach((cell) => this.attachBuilding(cell, building));
+  }
+
+  attachBuilding(cell: Point, building: Building): void {
+    const tile = this.getTile(cell.getX(), cell.getY());
+    if (!tile) {
+      return;
+    }
+
+    tile.occupy();
+    tile.setBuilding(building);
+  }
+
+  getBuildings(): Building[] {
+    return this.buildings.slice();
+  }
+
+  getBuildingAt(x: number, y: number): Building | null {
+    const tile = this.getTile(x, y);
+    if (!tile) {
+      return null;
+    }
+
+    return tile.getBuilding();
   }
 
   isStartZone(x: number, y: number): boolean {

@@ -4,9 +4,13 @@ import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
 import { withSceneStubs } from "../../helpers/scene";
-import type { ShapeStub } from "../../helpers/scene";
+import type { ShapeStub, TextStub } from "../../helpers/scene";
 import type { ResourceType } from "@app/economy/ResourceType";
 import type { DepositShape, SceneLike } from "@app/scene/SceneRenderer";
+import type Building from "@app/buildings/Building";
+import type Unit from "@app/units/Unit";
+import type GameWorld from "@app/core/GameWorld";
+import { makeBuilding } from "../../helpers/buildings";
 
 interface SceneFactoriesMock extends Record<string, jest.Mock> {
   grid: jest.Mock;
@@ -36,15 +40,10 @@ function makeRenderer(deposits: Deposit[] = []): RendererSetup {
     setStrokeStyle: jest.fn().mockReturnThis(),
     setCellPadding: jest.fn().mockReturnThis(),
   });
-  scene.add.circle = jest.fn().mockReturnValue(shapeMock());
-  scene.add.rectangle = jest.fn().mockReturnValue(shapeMock());
-  scene.add.polygon = jest.fn().mockReturnValue(shapeMock());
-  scene.add.text = jest.fn().mockImplementation((x, y, text) => ({
-    text,
-    setOrigin: jest.fn().mockReturnThis(),
-    setColor: jest.fn().mockReturnThis(),
-    destroy: jest.fn(),
-  }));
+  scene.add.circle = jest.fn().mockImplementation(() => shapeMock());
+  scene.add.rectangle = jest.fn().mockImplementation(() => shapeMock());
+  scene.add.polygon = jest.fn().mockImplementation(() => shapeMock());
+  scene.add.text = jest.fn().mockImplementation((x, y, text) => textMock(x, y, text));
 
   deposits.forEach((deposit) => map.addDeposit(deposit));
 
@@ -59,8 +58,29 @@ function shapeMock(): ShapeStub {
     setOrigin: jest.fn().mockReturnThis(),
     setStrokeStyle: jest.fn().mockReturnThis(),
     setFillStyle: jest.fn().mockReturnThis(),
+    setPosition: jest.fn().mockReturnThis(),
     destroy: jest.fn(),
   };
+}
+
+function textMock(x: number, y: number, text: string): TextStub {
+  const label: TextStub = {
+    x,
+    y,
+    text,
+    setOrigin: jest.fn().mockReturnThis(),
+    setStrokeStyle: jest.fn().mockReturnThis(),
+    setFillStyle: jest.fn().mockReturnThis(),
+    setColor: jest.fn().mockReturnThis(),
+    setStyle: jest.fn().mockReturnThis(),
+    setText: jest.fn(function (value: string) {
+      label.text = value;
+      return label;
+    }),
+    destroy: jest.fn(),
+  };
+
+  return label;
 }
 
 function makeDeposit(resourceType: ResourceType | string = "stone", amount = 600): Deposit {
@@ -87,6 +107,20 @@ function polygonCalls(scene: SceneHarness): PolygonCall[] {
   return scene.add.polygon.mock.calls as unknown as PolygonCall[];
 }
 
+function makeWorld(overrides: Partial<{ buildings: Building[]; units: Unit[] }> = {}): GameWorld {
+  return {
+    getBuildings: () => overrides.buildings ?? [],
+    getUnits: () => overrides.units ?? [],
+  } as unknown as GameWorld;
+}
+
+function makeUnit(x = 3, y = 4, type = "builder"): Unit {
+  return {
+    getType: () => type,
+    getPixelPosition: () => new Point(x * 50 + 25, y * 50 + 25),
+  } as unknown as Unit;
+}
+
 test("render рисует сетку и все месторождения без подписей", function () {
   const { scene } = makeRenderer([makeDeposit("stone"), makeDeposit("iron_ore")]);
 
@@ -97,6 +131,112 @@ test("render рисует сетку и все месторождения без
   expect(scene.add.grid.mock.calls[0][3]).toBe(gameConfig.world.heightPx);
   expect(scene.add.grid.mock.calls[0][4]).toBe(gameConfig.world.tileSizePx);
   expect(scene.add.text).not.toHaveBeenCalled();
+});
+
+test("render с миром рисует здания и юнитов", function () {
+  const { scene, renderer } = makeRenderer();
+  const building = makeBuilding("warehouse", 10, 10);
+  const unit = makeUnit();
+
+  renderer.render(makeWorld({ buildings: [building], units: [unit] }));
+
+  expect(scene.add.rectangle).toHaveBeenCalledWith(
+    500,
+    500,
+    100,
+    100,
+    gameConfig.scene.buildings.defaultColor
+  );
+  expect(scene.add.circle).toHaveBeenCalledWith(
+    175,
+    225,
+    gameConfig.scene.units.radius,
+    gameConfig.scene.units.builderColor
+  );
+});
+
+test("здание — прямоугольник, подпись и HP", function () {
+  const { scene, renderer } = makeRenderer();
+  const building = makeBuilding("warehouse", 10, 10);
+  building.damage(100);
+
+  renderer.drawBuilding(building);
+
+  expect(scene.add.rectangle).toHaveBeenCalledTimes(1);
+  const shape = scene.add.rectangle.mock.results[0]!.value as ShapeStub;
+  expect(shape.setOrigin).toHaveBeenCalledWith(0, 0);
+  expect(shape.setStrokeStyle).toHaveBeenCalledWith(
+    gameConfig.scene.buildings.strokeWidth,
+    gameConfig.scene.buildings.strokeColor
+  );
+
+  const label = renderer.getBuildingLabel(building) as TextStub;
+  expect(label.text).toBe("warehouse 700/800");
+});
+
+test("повторная отрисовка здания не создаёт дублей", function () {
+  const { scene, renderer } = makeRenderer();
+  const building = makeBuilding("warehouse", 10, 10);
+
+  renderer.drawBuilding(building);
+  renderer.drawBuilding(building);
+
+  expect(scene.add.rectangle).toHaveBeenCalledTimes(1);
+  expect(scene.add.text).toHaveBeenCalledTimes(1);
+});
+
+test("юнит — круг", function () {
+  const { scene, renderer } = makeRenderer();
+  const unit = makeUnit(3, 4);
+
+  renderer.drawUnit(unit);
+  renderer.drawUnit(unit);
+
+  expect(scene.add.circle).toHaveBeenCalledTimes(1);
+  expect(scene.add.circle.mock.calls[0][0]).toBe(175);
+  expect(scene.add.circle.mock.calls[0][1]).toBe(225);
+  expect(scene.add.circle.mock.calls[0][3]).toBe(gameConfig.scene.units.builderColor);
+});
+
+test("грузовик рисуется своим цветом", function () {
+  const { scene, renderer } = makeRenderer();
+  const truck = makeUnit(1, 1, "truck");
+
+  renderer.drawUnit(truck);
+
+  expect(scene.add.circle.mock.calls[0][3]).toBe(gameConfig.scene.units.truckColor);
+});
+
+test("refresh обновляет HP и позицию юнита", function () {
+  const { renderer } = makeRenderer();
+  const building = makeBuilding("warehouse", 10, 10);
+  const unit = makeUnit(3, 4);
+  const world = makeWorld({ buildings: [building], units: [unit] });
+
+  renderer.render(world);
+  building.damage(100);
+  renderer.refresh(world);
+
+  const label = renderer.getBuildingLabel(building) as TextStub;
+  expect(label.text).toBe("warehouse 700/800");
+
+  const shape = renderer.getUnitShape(unit) as ShapeStub;
+  expect(shape.setPosition).toHaveBeenCalledWith(175, 225);
+});
+
+test("обновление юнита без setPosition не падает", function () {
+  const { scene, renderer } = makeRenderer();
+  const unit = makeUnit(3, 4);
+  scene.add.circle.mockReturnValueOnce({
+    setStrokeStyle: jest.fn().mockReturnThis(),
+    setOrigin: jest.fn().mockReturnThis(),
+    setFillStyle: jest.fn().mockReturnThis(),
+    destroy: jest.fn(),
+  });
+
+  renderer.drawUnit(unit);
+
+  expect(() => renderer.updateUnit(unit)).not.toThrow();
 });
 
 test("камень рисуется кругом своего цвета", function () {
@@ -266,6 +406,7 @@ test("getSelected до выбора возвращает null", function () {
   const { renderer } = makeRenderer();
 
   expect(renderer.getSelected()).toBeNull();
+  expect(renderer.getSelectedBuilding()).toBeNull();
 });
 
 test("select подсвечивает границу выбранного месторождения", function () {
@@ -302,6 +443,43 @@ test("select снимает подсветку с предыдущего мес�
   );
 });
 
+test("selectBuilding подсвечивает здание и снимает подсветку здания", function () {
+  const { renderer } = makeRenderer();
+  const first = makeBuilding("warehouse", 10, 10);
+  const second = makeBuilding("mine", 20, 20);
+  renderer.drawBuilding(first);
+  renderer.drawBuilding(second);
+  const firstShape = renderer.getBuildingShape(first) as ShapeStub;
+
+  renderer.selectBuilding(first);
+  expect(renderer.getSelectedBuilding()).toBe(first);
+  expect(firstShape.setStrokeStyle).toHaveBeenLastCalledWith(
+    gameConfig.scene.deposit.selectionStrokeWidth,
+    gameConfig.scene.deposit.selectionColor
+  );
+
+  renderer.selectBuilding(second);
+  expect(firstShape.setStrokeStyle).toHaveBeenLastCalledWith(
+    gameConfig.scene.buildings.strokeWidth,
+    gameConfig.scene.buildings.strokeColor
+  );
+});
+
+test("selectBuilding снимает подсветку месторождения", function () {
+  const deposit = makeDeposit("stone");
+  const { renderer } = makeRenderer([deposit]);
+  const shape = renderer.getShape(deposit) as ShapeStub;
+
+  renderer.select(deposit);
+  renderer.selectBuilding(makeBuilding("warehouse", 10, 10));
+
+  expect(shape.setStrokeStyle).toHaveBeenLastCalledWith(
+    gameConfig.scene.deposit.strokeWidth,
+    gameConfig.scene.deposit.strokeColor
+  );
+  expect(renderer.getSelected()).toBeNull();
+});
+
 test("clearSelection возвращает обычную границу и безопасен без выбора", function () {
   const deposit = makeDeposit("stone");
   const { renderer } = makeRenderer([deposit]);
@@ -326,6 +504,14 @@ test("select для месторождения без фигуры не пада
   expect(renderer.getSelected()).toBe(orphan);
 });
 
+test("selectBuilding для здания без фигуры не падает", function () {
+  const { renderer } = makeRenderer();
+  const orphan = makeBuilding("warehouse", 10, 10);
+
+  expect(() => renderer.selectBuilding(orphan)).not.toThrow();
+  expect(renderer.getSelectedBuilding()).toBe(orphan);
+});
+
 test("clearSelection при выбранном месторождении без фигуры не падает", function () {
   const { renderer } = makeRenderer();
   const orphan = makeDeposit("stone");
@@ -333,4 +519,81 @@ test("clearSelection при выбранном месторождении без
 
   expect(() => renderer.clearSelection()).not.toThrow();
   expect(renderer.getSelected()).toBeNull();
+});
+
+test("clearSelection при выбранном здании без фигуры не падает", function () {
+  const { renderer } = makeRenderer();
+  renderer.selectBuilding(makeBuilding("warehouse", 10, 10));
+
+  expect(() => renderer.clearSelection()).not.toThrow();
+  expect(renderer.getSelectedBuilding()).toBeNull();
+});
+
+test("selectUnit подсвечивает юнита и снимает подсветку при смене выбора", function () {
+  const { renderer } = makeRenderer();
+  const first = makeUnit(3, 4);
+  const second = makeUnit(5, 6);
+  renderer.drawUnit(first);
+  renderer.drawUnit(second);
+  const firstShape = renderer.getUnitShape(first) as ShapeStub;
+
+  renderer.selectUnit(first);
+  expect(renderer.getSelectedUnit()).toBe(first);
+  expect(firstShape.setStrokeStyle).toHaveBeenLastCalledWith(
+    gameConfig.scene.deposit.selectionStrokeWidth,
+    gameConfig.scene.deposit.selectionColor
+  );
+
+  renderer.selectUnit(second);
+  expect(firstShape.setStrokeStyle).toHaveBeenLastCalledWith(
+    gameConfig.scene.buildings.strokeWidth,
+    gameConfig.scene.buildings.strokeColor
+  );
+});
+
+test("selectUnit снимает подсветку здания и месторождения", function () {
+  const deposit = makeDeposit("stone");
+  const { renderer } = makeRenderer([deposit]);
+  const building = makeBuilding("warehouse", 10, 10);
+  const unit = makeUnit(3, 4);
+  renderer.drawBuilding(building);
+  renderer.drawUnit(unit);
+
+  renderer.select(deposit);
+  renderer.selectBuilding(building);
+  renderer.selectUnit(unit);
+
+  expect(renderer.getSelected()).toBeNull();
+  expect(renderer.getSelectedBuilding()).toBeNull();
+  expect(renderer.getSelectedUnit()).toBe(unit);
+});
+
+test("selectUnit для юнита без фигуры не падает", function () {
+  const { renderer } = makeRenderer();
+  const orphan = makeUnit(3, 4);
+
+  expect(() => renderer.selectUnit(orphan)).not.toThrow();
+  expect(renderer.getSelectedUnit()).toBe(orphan);
+});
+
+test("clearSelection при выбранном юните без фигуры не падает", function () {
+  const { renderer } = makeRenderer();
+  renderer.selectUnit(makeUnit(3, 4));
+
+  expect(() => renderer.clearSelection()).not.toThrow();
+  expect(renderer.getSelectedUnit()).toBeNull();
+});
+
+test("getSelectedUnit до выбора возвращает null", function () {
+  const { renderer } = makeRenderer();
+
+  expect(renderer.getSelectedUnit()).toBeNull();
+});
+
+test("render без мира рисует только сетку и месторождения", function () {
+  const { scene } = makeRenderer([makeDeposit("stone")]);
+
+  expect(scene.add.text).not.toHaveBeenCalled();
+  expect(scene.add.circle).toHaveBeenCalledTimes(1);
+  expect(scene.add.rectangle).not.toHaveBeenCalled();
 });

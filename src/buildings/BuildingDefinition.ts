@@ -1,0 +1,68 @@
+import type { GameConfig } from "@app/config/gameConfig";
+import type { BuildingType } from "@app/buildings/BuildingType";
+import type { ResourceType } from "@app/economy/ResourceType";
+export type BuildingCost = Partial<Record<ResourceType, number>>;
+
+export function costTypes(cost: BuildingCost): ResourceType[] {
+  return Object.keys(cost) as ResourceType[];
+}
+
+export interface BuildingDefinition {
+  getType(): BuildingType;
+  getWidth(): number;
+  getHeight(): number;
+  getMaxHp(): number;
+  getCost(): BuildingCost;
+  getBuildSeconds(): number;
+  getConsumption(): number;
+  getPriority(): number;
+  requiresDeposit(): boolean;
+  isEnergySource(): boolean;
+}
+
+export interface BuildingDefinitionParams {
+  type: BuildingType;
+  width: number;
+  height: number;
+  maxHp: number;
+  cost: BuildingCost;
+  buildSeconds: number;
+  consumption: number;
+  priority: number;
+  requiresDeposit: boolean;
+  isEnergySource: boolean;
+}
+
+export function createDefinition(params: BuildingDefinitionParams): BuildingDefinition {
+  const cost = { ...params.cost };
+
+  return {
+    getType: () => params.type,
+    getWidth: () => params.width,
+    getHeight: () => params.height,
+    getMaxHp: () => params.maxHp,
+    getCost: () => ({ ...cost }),
+    getBuildSeconds: () => params.buildSeconds,
+    getConsumption: () => params.consumption,
+    getPriority: () => params.priority,
+    requiresDeposit: () => params.requiresDeposit,
+    isEnergySource: () => params.isEnergySource,
+  };
+}
+
+export function definitionFor(type: BuildingType, config: GameConfig): BuildingDefinition {
+  const size = config.buildings.sizes[type]!;
+
+  return createDefinition({
+    type,
+    width: size.width,
+    height: size.height,
+    maxHp: config.buildings.hp[type]!,
+    cost: config.buildings.costs[type]!,
+    buildSeconds: config.buildings.buildSeconds[type]!,
+    consumption: config.energy.consumption[type]!,
+    priority: config.buildings.priorities[type]!,
+    requiresDeposit: config.buildings.requiresDeposit.includes(type),
+    isEnergySource: config.buildings.energySources.includes(type),
+  });
+}

@@ -3,6 +3,7 @@ const mockOnBeforeUnmount = jest.fn();
 const mockDestroy = jest.fn();
 const mockSetSelectionChangeHandler = jest.fn();
 const mockSetSimulationChangeHandler = jest.fn();
+const mockSetStoreChangeHandler = jest.fn();
 
 jest.mock('vue', () => {
     const actual = jest.requireActual('vue');
@@ -36,9 +37,11 @@ jest.mock('@app/scene/Level', () => ({
     default: jest.fn().mockImplementation(function (this: {
         setSelectionChangeHandler: jest.Mock;
         setSimulationChangeHandler: jest.Mock;
+        setStoreChangeHandler: jest.Mock;
     }) {
         this.setSelectionChangeHandler = mockSetSelectionChangeHandler;
         this.setSimulationChangeHandler = mockSetSimulationChangeHandler;
+        this.setStoreChangeHandler = mockSetStoreChangeHandler;
     })
 }));
 
@@ -46,8 +49,8 @@ import { ref } from 'vue';
 import type { Ref } from 'vue';
 import useGame from '@app/components/composables/useGame';
 import Phaser from 'phaser';
-import type { DepositInfo } from '@app/world/Deposit';
-import type { SimulationInfo } from '@app/scene/Level';
+import type { SelectedInfo, SimulationInfo } from '@app/scene/Level';
+import type { ResourceStoreInfo } from '@app/economy/ResourceStore';
 
 interface GameInstance {
     input: unknown;
@@ -78,6 +81,7 @@ beforeEach(function () {
     mockDestroy.mockClear();
     mockSetSelectionChangeHandler.mockClear();
     mockSetSimulationChangeHandler.mockClear();
+    mockSetStoreChangeHandler.mockClear();
 });
 
 test("mounted creates a Phaser game and wires both handlers", function () {
@@ -98,21 +102,118 @@ test("mounted creates a Phaser game and wires both handlers", function () {
     });
     expect(mockSetSelectionChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetSimulationChangeHandler).toHaveBeenCalledWith(expect.any(Function));
+    expect(mockSetStoreChangeHandler).toHaveBeenCalledWith(expect.any(Function));
 });
 
 test("selection updates are exposed through a reactive ref", function () {
     const game = useGame(container());
     mountedCallback()();
-    const handler = mockSetSelectionChangeHandler.mock.calls[0]![0] as (info: DepositInfo) => void;
+    const handler = mockSetSelectionChangeHandler.mock.calls[0]![0] as (info: SelectedInfo) => void;
 
-    handler({ resourceType: 'stone', amount: 600, initialAmount: 600, depleted: false });
+    handler({
+        kind: 'deposit',
+        deposit: { resourceType: 'stone', amount: 600, initialAmount: 600, depleted: false },
+    });
 
     expect(game.selectionInfo.value).toStrictEqual({
-        resourceType: 'stone',
-        amount: 600,
-        initialAmount: 600,
-        depleted: false,
+        kind: 'deposit',
+        deposit: { resourceType: 'stone', amount: 600, initialAmount: 600, depleted: false },
     });
+});
+
+test("selectionInfo получает снимок", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetSelectionChangeHandler.mock.calls[0]![0] as (info: SelectedInfo) => void;
+
+    handler({
+        kind: 'building',
+        building: {
+            type: 'warehouse',
+            state: 'active',
+            hp: 700,
+            maxHp: 800,
+            x: 10,
+            y: 10,
+            width: 2,
+            height: 2,
+        },
+    });
+
+    expect(game.selectionInfo.value).toStrictEqual({
+        kind: 'building',
+        building: {
+            type: 'warehouse',
+            state: 'active',
+            hp: 700,
+            maxHp: 800,
+            x: 10,
+            y: 10,
+            width: 2,
+            height: 2,
+        },
+    });
+});
+
+test("selectionInfo получает снимок юнита", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetSelectionChangeHandler.mock.calls[0]![0] as (info: SelectedInfo) => void;
+
+    const unit = {
+        type: 'builder' as const,
+        x: 3,
+        y: 4,
+        hp: 300,
+        maxHp: 300,
+        destroyed: false,
+        busy: true,
+    };
+
+    handler({ kind: 'unit', unit });
+
+    expect(game.selectionInfo.value).toStrictEqual({ kind: 'unit', unit });
+});
+
+test("store updates are exposed through a reactive ref", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetStoreChangeHandler.mock.calls[0]![0] as (info: ResourceStoreInfo | null) => void;
+
+    handler({ amounts: { stone: 250, steel: 80 }, used: 330, free: 670, capacity: 1000 });
+
+    expect(game.storeInfo.value).toStrictEqual({
+        amounts: { stone: 250, steel: 80 },
+        used: 330,
+        free: 670,
+        capacity: 1000,
+    });
+});
+
+test("снятие выбора обнуляет снимок склада", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetStoreChangeHandler.mock.calls[0]![0] as (info: ResourceStoreInfo | null) => void;
+
+    handler(null);
+
+    expect(game.storeInfo.value).toBeNull();
+});
+
+test("storeInfo начинается без выбранного склада", function () {
+    const game = useGame(container());
+
+    expect(game.storeInfo.value).toBeNull();
+});
+
+test("снятие выбора обнуляет снимок", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetSelectionChangeHandler.mock.calls[0]![0] as (info: SelectedInfo | null) => void;
+
+    handler(null);
+
+    expect(game.selectionInfo.value).toBeNull();
 });
 
 test("simulation updates are exposed through a reactive ref", function () {
@@ -183,6 +284,7 @@ test("unmounting destroys the game and detaches the handlers", function () {
 
     expect(mockSetSelectionChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetSimulationChangeHandler).toHaveBeenLastCalledWith(null);
+    expect(mockSetStoreChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockDestroy).toHaveBeenCalledWith(true);
 });
 
@@ -194,6 +296,7 @@ test("unmounting before mount is a no-op", function () {
     expect(mockDestroy).not.toHaveBeenCalled();
     expect(mockSetSelectionChangeHandler).not.toHaveBeenCalled();
     expect(mockSetSimulationChangeHandler).not.toHaveBeenCalled();
+    expect(mockSetStoreChangeHandler).not.toHaveBeenCalled();
 });
 
 test("unmounting twice only destroys the game once", function () {

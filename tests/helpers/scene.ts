@@ -204,6 +204,7 @@ export function circleStub(): ShapeStub {
         setStrokeStyle: jest.fn().mockReturnThis(),
         setFillStyle: jest.fn().mockReturnThis(),
         setOrigin: jest.fn().mockReturnThis(),
+        setPosition: jest.fn().mockReturnThis(),
         destroy: jest.fn()
     };
 

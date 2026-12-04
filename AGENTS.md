@@ -55,18 +55,30 @@
   `ResourceVisual`, `WorldSize` (размеры, HP, стоимости,
   скорости, ресурсы, рецепты, лимиты, seed, стартовая зона, камера, вьюпорт).
 - `src/core/` — основа симуляции: `GameClock.ts` (пауза, скорости, игровое время),
-  `Random.ts` (seeded RNG для генерации мира) и `Point.ts` (пара координат с `equals`).
+  `Random.ts` (seeded RNG для генерации мира), `Point.ts` (пара координат с `equals`)
+  и `GameWorld.ts` (оркестратор: стартовая сцена, выдача задач, стройка, добыча).
+- `src/buildings/` — здания: `BuildingType.ts` (8 типов), `BuildingDefinition.ts`
+  (определение из конфига), `BuildingRegistry.ts` (реестр определений),
+  `Building.ts` (footprint, HP, состояние, `getInfo`) и `BuildingPlacement.ts`
+  (правила размещения), `MineProduction.ts` (добыча рудника на склад).
+- `src/construction/` — `ConstructionTask.ts` (смета, прогресс, ремонт),
+  `ConstructionQueue.ts` (приоритет + FIFO) и `DebugDirector.ts` (таймерный постановщик
+  задач вместо будущего планировщика).
+- `src/units/` — `Unit.ts` (позиция, HP, движение по пути) и `Builder.ts`
+  (занят/свободен, задача, работа на площадке).
+- `src/economy/` — `ResourceType.ts`, `ResourceStore.ts` (ёмкость, добавление/списание) и
+  `WarehouseNetwork.ts` (отдельный запас на каждый склад, общие добыча и оплата по сети).
 - `src/world/` — доменная модель карты: `Tile.ts` (клетка), `WorldMap.ts` (сетка 100 × 100,
-  границы, занятость, месторождения, стартовая зона), `Deposit.ts` (запас и добыча),
+  границы, занятость, месторождения, стартовая зона, здания), `Deposit.ts` (запас и добыча),
   `MapGenerator.ts` (seeded-генерация).
 - `src/pathfinding/` — `PathFinder.ts` (A* по четырём соседям); очередь — `src/libs/PriorityQueue.ts`
   (`PriorityQueue<T>`).
-- `src/scene/` — Phaser-адаптеры: `Level.ts` (сцена), `SceneRenderer.ts` (сетка и
-  месторождения), `CameraController.ts` (bounds, зум, панорамирование),
-  `depositVisual.ts`.
+- `src/scene/` — Phaser-адаптеры: `Level.ts` (сцена, составной выбор месторождения/здания/
+  юнита), `SceneRenderer.ts` (сетка, месторождения, здания, юниты), `CameraController.ts`
+  (bounds, зум, панорамирование), `depositVisual.ts`.
 - `src/components/` — Vue-обёртка на Composition API: `App.vue` → `layouts/Main.vue` →
   `Game.vue`; `composables/useGame.ts` создаёт `Phaser.Game` с `scene/Level` после
-  монтирования и отдаёт сцене колбэки выбора и симуляции.
+  монтирования и отдаёт сцене колбэки выбора, склада и симуляции.
 - `tests/` — Jest-тесты (`tests/unit`, `tests/integration`) и стабы сцены
   (`tests/helpers/scene.ts`).
 - `public/` — HTML-шаблон для `HtmlWebpackPlugin`; сборка кладётся в `dist/`.

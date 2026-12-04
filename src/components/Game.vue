@@ -29,11 +29,19 @@
           <span class="debug-number">{{ selectionType }}</span>
         </li>
         <li>
-          <span>Количество:</span>
+          <span>{{ selectionAmountLabel }}</span>
           <span class="debug-number">{{ selectionAmount }}</span>
         </li>
       </ul>
       <p id="simulationState" class="debug-value">{{ simulationText }}</p>
+      <h3 class="debug-title">Склад выбранного объекта:</h3>
+      <p id="storeSummary" class="debug-value">{{ storeSummary }}</p>
+      <ul v-if="storeInfo" id="storeList" class="debug-list">
+        <li v-for="row in storeRows" :key="row.type">
+          <span>{{ row.label }}:</span>
+          <span class="debug-number">{{ row.amount }}</span>
+        </li>
+      </ul>
     </aside>
   </div>
 </template>
@@ -41,45 +49,153 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import useGame from './composables/useGame';
-import type { ResourceType } from '@app/economy/ResourceType';
+import { RESOURCE_TYPES, type ResourceType } from '@app/economy/ResourceType';
+import type { ResourceStoreInfo } from '@app/economy/ResourceStore';
+import type { SelectedInfo } from '@app/scene/Level';
+import type { UnitType } from '@app/units/Unit';
 
 const RESOURCE_LABELS: Partial<Record<ResourceType, string>> = {
   stone: 'камень',
   iron_ore: 'железная руда',
   copper_ore: 'медная руда',
   uranium_ore: 'урановая руда',
+  steel: 'сталь',
+  wire: 'провод',
+  fuel: 'топливо',
+};
+
+const UNIT_LABELS: Record<UnitType, string> = {
+  builder: 'строитель',
+  truck: 'грузовик',
+  tank: 'танк',
+  combatRobot: 'боевой робот',
+  scout: 'разведчик',
+};
+
+const BUILDING_LABELS: Record<string, string> = {
+  hq: 'штаб',
+  warehouse: 'склад',
+  mine: 'рудник',
+  factory: 'завод',
+  converter: 'преобразователь',
+  powerPlant: 'АЭС',
+  powerLine: 'ЛЭП',
+  road: 'дорога',
+};
+
+const BUILDING_STATES: Record<string, string> = {
+  planned: 'запланировано',
+  under_construction: 'строится',
+  active: 'активно',
+  destroyed: 'разрушено',
 };
 
 const EMPTY_VALUE = '—';
 
 const container = ref<HTMLElement | null>(null);
-const { selectionInfo, simulation, mouseX, mouseY, onMouseMove, onPointerLeave } = useGame(container);
+const { selectionInfo, storeInfo, simulation, mouseX, mouseY, onMouseMove, onPointerLeave } = useGame(container);
 
-const selection = computed(() => {
-  if (!selectionInfo.value) return null;
+const depositSelection = computed(() => depositOf(selectionInfo.value));
 
-  const info = selectionInfo.value;
-  return { ...info, label: RESOURCE_LABELS[info.resourceType] ?? info.resourceType };
-});
+const buildingSelection = computed(() => buildingOf(selectionInfo.value));
+
+const unitSelection = computed(() => unitOf(selectionInfo.value));
 
 const selectionText = computed(() => {
-  if (!selection.value) return 'Объект не выбран';
+  if (depositSelection.value) return depositText(depositSelection.value);
+  if (buildingSelection.value) return buildingText(buildingSelection.value);
+  if (unitSelection.value) return unitText(unitSelection.value);
 
-  const { label, amount, depleted } = selection.value;
-  const state = depleted ? 'исчерпано' : 'остаток';
-  return `${label}: ${state} ${amount}`;
+  return 'Объект не выбран';
 });
 
-const selectionType = computed(() => selection.value?.label ?? EMPTY_VALUE);
+const selectionType = computed(() => {
+  if (depositSelection.value) return resourceLabel(depositSelection.value);
+  if (buildingSelection.value) return buildingLabel(buildingSelection.value.type);
+  if (unitSelection.value) return unitLabel(unitSelection.value.type);
 
-const selectionAmount = computed(() =>
-  selection.value ? String(selection.value.amount) : EMPTY_VALUE
-);
+  return EMPTY_VALUE;
+});
+
+const selectionAmount = computed(() => {
+  if (depositSelection.value) return String(depositSelection.value.amount);
+  if (buildingSelection.value) return `${buildingSelection.value.hp}/${buildingSelection.value.maxHp}`;
+  if (unitSelection.value) return `${unitSelection.value.hp}/${unitSelection.value.maxHp}`;
+
+  return EMPTY_VALUE;
+});
+
+const selectionAmountLabel = computed(() => {
+  if (depositSelection.value) return 'Количество:';
+  if (buildingSelection.value) return 'Прочность:';
+  if (unitSelection.value) return 'Прочность:';
+
+  return 'Количество:';
+});
 
 const simulationText = computed(() => {
   if (simulation.value.paused) return 'Пауза';
   return `Скорость ×${simulation.value.speed}`;
 });
+
+const storeRows = computed(() => {
+  const info = storeInfo.value;
+  if (!info) return [];
+
+  return RESOURCE_TYPES.map((type) => ({
+    type,
+    label: RESOURCE_LABELS[type] ?? type,
+    amount: info.amounts[type] ?? 0,
+  }));
+});
+
+const storeSummary = computed(() => storeText(storeInfo.value, selectionInfo.value));
+
+function depositOf(info: SelectedInfo | null) {
+  return info && info.kind === 'deposit' ? info.deposit : null;
+}
+
+function storeText(info: ResourceStoreInfo | null, selection: SelectedInfo | null): string {
+  if (info) return `${info.used} / ${info.capacity}`;
+  if (selection) return 'Склад не выбран';
+
+  return 'Объект не выбран';
+}
+
+function buildingOf(info: SelectedInfo | null) {
+  return info && info.kind === 'building' ? info.building : null;
+}
+
+function unitOf(info: SelectedInfo | null) {
+  return info && info.kind === 'unit' ? info.unit : null;
+}
+
+function resourceLabel(info: { resourceType: ResourceType }): string {
+  return RESOURCE_LABELS[info.resourceType] ?? info.resourceType;
+}
+
+function buildingLabel(type: string): string {
+  return BUILDING_LABELS[type] ?? type;
+}
+
+function unitLabel(type: UnitType): string {
+  return UNIT_LABELS[type];
+}
+
+function depositText(info: { resourceType: ResourceType; amount: number; depleted: boolean }): string {
+  const state = info.depleted ? 'исчерпано' : 'остаток';
+  return `${resourceLabel(info)}: ${state} ${info.amount}`;
+}
+
+function buildingText(info: { type: string; state: string; hp: number; maxHp: number }): string {
+  const state = BUILDING_STATES[info.state] ?? info.state;
+  return `${buildingLabel(info.type)}: ${state}, HP ${info.hp}/${info.maxHp}`;
+}
+
+function unitText(info: { type: UnitType; hp: number; maxHp: number; busy: boolean }): string {
+  const state = info.busy ? 'занят' : 'свободен';
+  return `${unitLabel(info.type)}: ${state}, HP ${info.hp}/${info.maxHp}`;
+}
 </script>
 
 <style scoped>

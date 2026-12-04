@@ -18,6 +18,8 @@ up:
 build:
 	$(NPM) run build
 
+run: build up
+
 ## tests: запустить все тесты
 tests:
 	$(NPM) run tests

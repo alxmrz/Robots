@@ -60,9 +60,38 @@ test("цвет подсветки выбора зарезервирован и �
     gameConfig.scene.grid.strokeColor,
     gameConfig.scene.deposit.strokeColor,
     gameConfig.scene.deposit.defaultColor,
+    gameConfig.scene.buildings.strokeColor,
+    gameConfig.scene.buildings.defaultColor,
+    gameConfig.scene.units.builderColor,
+    gameConfig.scene.units.truckColor,
     ...Object.values(gameConfig.resources.visuals).map((visual) => visual.color),
   ];
 
   expect(selectionColor).toBe(0x90ee90);
   expect(displayColors).not.toContain(selectionColor);
+});
+
+test("стоимость и время постройки из конфига", function () {
+  expect(gameConfig.buildings.costs.warehouse).toEqual({ stone: 50, steel: 20 });
+  expect(gameConfig.buildings.costs.mine).toEqual({ stone: 10, steel: 5 });
+  expect(gameConfig.buildings.costs.hq).toEqual({ stone: 1500, steel: 1000 });
+  expect(gameConfig.buildings.buildSeconds.warehouse).toBe(15);
+  expect(gameConfig.buildings.buildSeconds.mine).toBe(10);
+});
+
+test("добыча рудника — 1 единица в секунду", function () {
+  expect(gameConfig.production.mine.amount).toBe(1);
+  expect(gameConfig.production.mine.seconds).toBe(1);
+});
+
+test("флаги зданий и директор", function () {
+  expect(gameConfig.buildings.requiresDeposit).toEqual(["mine"]);
+  expect(gameConfig.buildings.energySources).toEqual(["hq", "powerPlant"]);
+  expect(gameConfig.director.intervalMs).toBe(5000);
+  expect(gameConfig.director.buildings).toEqual(["mine", "warehouse"]);
+  expect(typeof gameConfig.scene.buildings.defaultColor).toBe("number");
+  expect(typeof gameConfig.scene.buildings.strokeWidth).toBe("number");
+  expect(typeof gameConfig.scene.units.radius).toBe("number");
+  expect(typeof gameConfig.scene.units.builderColor).toBe("number");
+  expect(typeof gameConfig.scene.units.truckColor).toBe("number");
 });

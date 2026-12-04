@@ -152,10 +152,11 @@
 ### 7. `resource-extraction` — таймер добычи на активном руднике
 
 `MineProduction` связывает рудник с месторождением и копит игровое время. Каждый интервал
-`gameConfig.production.mine.seconds` добывает `production.mine.amount` через `Deposit.take`,
-и добавляет добытое на склад. Если на складе нет места, добыча пропускается и не теряется:
-рудник ждёт следующего интервала. Неактивный рудник не тикает. На этапе 3 добавление на склад
-заменится локальным буфером и грузовиками, но таймер и исчерпание останутся.
+`gameConfig.production.mine.seconds` (1 с) добывает `production.mine.amount` (1 ед.) через
+`Deposit.take`, и добавляет добытое на склад. Если на складе нет места, добыча пропускается и
+не теряется: рудник ждёт следующего интервала. Неактивный рудник не тикает. На этапе 3
+добавление на склад заменится локальным буфером и грузовиками, но таймер и исчерпание
+останутся.
 
 **Альтернатива:** добывать и молча терять излишек при полном складе. Отклонена: скрытая
 потеря ресурсов плохо наблюдаема и ломает ожидания тестов.
@@ -180,16 +181,30 @@
 
 ### 9. `game-runtime` и `ui-shell` — составной выбор объекта
 
-- `Level.selection` становится `{ deposit } | { building } | null`. `handlePointerDown` сначала
-  ищет здание по клетке (`map.getBuildingAt`), затем месторождение; клик по пустой клетке
-  сбрасывает выбор. Наружу уходит плоский снимок:
-  `{ kind: "deposit", deposit: DepositInfo } | { kind: "building", building: BuildingInfo }`.
-- `SceneRenderer` получает `drawBuilding`, `drawUnit`, `updateBuilding`, `updateUnit` и
-  подсветку выбранного здания тем же зарезервированным цветом. `render()` рисует сетку,
-  месторождения, здания и юнитов; `refresh(gameWorld)` на каждом тике обновляет подписи HP и
-  позиции юнитов.
+- `Level.selection` становится `{ deposit } | { building } | { unit } | null`.
+  `handlePointerDown` сначала ищет юнита по клетке (`world.getUnitAt`), затем здание
+  (`map.getBuildingAt`), затем месторождение; клик по пустой клетке сбрасывает выбор. Наружу
+  уходит плоский снимок:
+  `{ kind: "deposit", deposit: DepositInfo } | { kind: "building", building: BuildingInfo } |
+  { kind: "unit", unit: UnitInfo }`.
+- `SceneRenderer` получает `drawBuilding`, `drawUnit`, `updateBuilding`, `updateUnit`,
+  `selectUnit` и подсветку выбранного здания/юнита тем же зарезервированным цветом.
+  `render()` рисует сетку, месторождения, здания и юнитов; `refresh(gameWorld)` на каждом тике
+  обновляет подписи HP и позиции юнитов.
 - `useGame` пробрасывает новый `SelectedInfo | null`; `Game.vue` ветвится по `kind` и
-  показывает для здания тип, статус и `HP текущий/максимальный`.
+  показывает для здания тип, статус и `HP текущий/максимальный`, для юнита — тип, HP и
+  занятость.
+- Склад попадает в панель только по выбору: `Level` при каждом изменении выбора и на каждом
+  тике `tickWorld` вызывает `notifyStore()`, который отдаёт наружу снимок выбранного склада
+  `ResourceStoreInfo | null` (`amounts`, `used`, `free`, `capacity`). Снимок берётся у
+  `WarehouseNetwork` по выбранному зданию; если выбрано не здание-склад, наружу уходит `null`.
+  `useGame` держит его в `storeInfo`, `Game.vue` рисует занято/ёмкость и строку на каждый
+  ресурс из `RESOURCE_TYPES` либо сообщение «склад не выбран».
+- Склады раздельные: `WarehouseNetwork` хранит `ResourceStore` на каждое здание склада.
+  Общие операции этапа 2 работают по сети: `canAfford`/`pay` считают суммарные остатки и
+  списывают по порядку складов, `add`/`findStoreWithRoom` кладут добычу в первый склад со
+  свободным местом. Стартовый склад регистрируется при создании мира, построенный склад — при
+  завершении задачи. Логистика с перевозкой появится на этапе 3 и заменит эти стабы.
 
 ### 10. Новые числа — в `gameConfig`
 
@@ -381,6 +396,9 @@ ER-диаграмма не приводится: изменение не зат�
 | `src/economy/ResourceStore.ts` | `ResourceStore` | `constructor(capacity)` | добавляется | Ёмкость из конфига |
 | `src/economy/ResourceStore.ts` | `ResourceStore` | `add(type, amount)`, `remove(type, amount)` | добавляется | Атомарные операции |
 | `src/economy/ResourceStore.ts` | `ResourceStore` | `getAmount(type)`, `getUsed()`, `getCapacity()`, `getInfo()` | добавляется | Остатки и снимок |
+| `src/economy/WarehouseNetwork.ts` | `WarehouseNetwork` | `addWarehouse(building, store?)`, `getStore(building)`, `getStoreInfo(building)` | добавляется | Склад на каждое здание |
+| `src/economy/WarehouseNetwork.ts` | `WarehouseNetwork` | `add(type, amount)`, `findStoreWithRoom(amount)` | добавляется | Добыча в первый склад со свободным местом |
+| `src/economy/WarehouseNetwork.ts` | `WarehouseNetwork` | `getTotal(type)`, `canAfford(cost)`, `pay(cost)`, `take(type, amount)` | добавляется | Общая оплата по складам |
 | `src/units/Unit.ts` | `Unit` | `constructor(type, map, cell)` | добавляется | Тип, HP, позиция, путь |
 | `src/units/Unit.ts` | `Unit` | `setPath(cells)`, `update(elapsedMs)` | добавляется | Движение по пути в игровом времени |
 | `src/units/Unit.ts` | `Unit` | `getPosition()`, `getPixelPosition()`, `getInfo()` | добавляется | Позиция для логики и рендера |
@@ -402,10 +420,11 @@ ER-диаграмма не приводится: изменение не зат�
 | `src/scene/SceneRenderer.ts` | `SceneRenderer` | `render(gameWorld)`, `refresh(gameWorld)` | изменяется | Рисует здания и юнитов, обновляет подписи |
 | `src/scene/Level.ts` | `Level` | `createWorld()` | изменяется | Создаёт `GameWorld`, `MapGenerator` остаётся |
 | `src/scene/Level.ts` | `Level` | `update(time, delta)` | изменяется | Тик часов, `GameWorld.update`, `refresh`, камера |
-| `src/scene/Level.ts` | `Level` | `handlePointerDown(pointer)` | изменяется | Сначала здание, затем месторождение |
+| `src/scene/Level.ts` | `Level` | `handlePointerDown(pointer)` | изменяется | Сначала юнит, затем здание, затем месторождение |
 | `src/scene/Level.ts` | `Level` | `getSelectionInfo()`, `notifySelection()` | изменяется | Составной снимок выбора |
-| `src/components/composables/useGame.ts` | `useGame` | `selectionInfo` | изменяется | Тип `SelectedInfo \| null` |
-| `src/components/Game.vue` | `Game` | — | изменяется | Карточка здания и месторождения |
+| `src/scene/Level.ts` | `Level` | `setStoreChangeHandler()`, `getStoreInfo()`, `notifyStore()` | добавляется | Снимок склада в панель |
+| `src/components/composables/useGame.ts` | `useGame` | `selectionInfo`, `storeInfo` | изменяется | Тип `SelectedInfo \| null` и `ResourceStoreInfo` |
+| `src/components/Game.vue` | `Game` | — | изменяется | Карточка объекта и запасы выбранного склада |
 | `tests/unit/tooling/LayerBoundaries.test.ts` | — | — | изменяется | Каталоги `buildings`, `construction`, `units` |
 | `tests/helpers/scene.ts` | — | — | изменяется | Стабы под здания, юнитов и обновление подписей |
 | `tests/unit/**`, `tests/integration/**` | — | — | добавляется/изменяется | См. таблицу тестов и тесты сцены |
@@ -471,11 +490,15 @@ ER-диаграмма не приводится: изменение не зат�
 | `GameWorld` | `update` | `update(elapsedMs: number): void` | — | Продвигает симуляцию |
 | `GameWorld` | `getMap` / `getStore` / `getQueue` | `(): WorldMap \| ResourceStore \| ConstructionQueue` | подсистема | — |
 | `GameWorld` | `getBuildings` / `getUnits` | `(): Building[] \| Unit[]` | объекты | Копии |
+| `GameWorld` | `getUnitAt` | `getUnitAt(x: number, y: number): Unit \| null` | юнит в клетке | — |
 | `SceneRenderer` | `drawBuilding` / `drawUnit` | `(object): void` | — | Создаёт Phaser-объекты |
 | `SceneRenderer` | `updateBuilding` / `updateUnit` | `(object): void` | — | Обновляет подпись/позицию |
+| `SceneRenderer` | `selectUnit` | `selectUnit(unit: Unit): void` | — | Подсветка юнита |
 | `SceneRenderer` | `refresh` | `refresh(world: GameWorld): void` | — | Обновляет подписи и юнитов |
 | `Level` | `getSelectionInfo` | `getSelectionInfo(): SelectedInfo \| null` | снимок выбора | — |
-| `useGame` | `selectionInfo` | `Ref<SelectedInfo \| null>` | выбранный объект | — |
+| `Level` | `getStoreInfo` / `notifyStore` | `getStoreInfo(): ResourceStoreInfo \| null`, `notifyStore(): void` | снимок выбранного склада | — |
+| `Level` | `setStoreChangeHandler` | `setStoreChangeHandler(handler: StoreChangeHandler \| null): void` | — | — |
+| `useGame` | `selectionInfo` / `storeInfo` | `Ref<SelectedInfo \| null>` / `Ref<ResourceStoreInfo \| null>` | выбранный объект, склад | — |
 
 Серверного API изменение не добавляет.
 
@@ -504,10 +527,10 @@ ER-диаграмма не приводится: изменение не зат�
 | `tests/unit/buildings/BuildingPlacement.test.ts` | «наложение на месторождение» | склад на месторождении → `false` |
 | `tests/unit/buildings/BuildingPlacement.test.ts` | «рудник вне месторождения» | `false` |
 | `tests/unit/buildings/BuildingPlacement.test.ts` | «рудник на месторождении» | `true` |
-| `tests/unit/buildings/MineProduction.test.ts` | «добыча за интервал» | месторождение −10, склад +10 |
+| `tests/unit/buildings/MineProduction.test.ts` | «добыча за интервал» | месторождение −1, склад +1 |
 | `tests/unit/buildings/MineProduction.test.ts` | «несколько интервалов» | добыча кратна числу интервалов |
 | `tests/unit/buildings/MineProduction.test.ts` | «исчерпание останавливает добычу» | пустое месторождение не добывает |
-| `tests/unit/buildings/MineProduction.test.ts` | «последняя неполная добыча» | добыто только оставшееся |
+| `tests/unit/buildings/MineProduction.test.ts` | «добыча идёт по одной единице за интервал» | добыто оставшееся по единице |
 | `tests/unit/buildings/MineProduction.test.ts` | «неактивный рудник не добывает» | состояние `planned` — без добычи |
 | `tests/unit/buildings/MineProduction.test.ts` | «полный склад пропускает добычу» | ресурсы не теряются |
 | `tests/unit/world/Tile.test.ts` | «привязка здания к клетке» | `setBuilding` → `getBuilding`, `hasBuilding` |
@@ -556,14 +579,24 @@ ER-диаграмма не приводится: изменение не зат�
 | `tests/unit/scene/SceneRenderer.test.ts` | «здание — прямоугольник, подпись и HP» | вызовы и текст |
 | `tests/unit/scene/SceneRenderer.test.ts` | «юнит — круг» | круг в позиции юнита |
 | `tests/unit/scene/SceneRenderer.test.ts` | «refresh обновляет HP» | подпись после урона |
+| `tests/unit/scene/SceneRenderer.test.ts` | «selectUnit подсвечивает юнита» | граница юнита и снятие подсветки |
 | `tests/unit/scene/Level.test.ts` | «create строит мир и рендерит» | `GameWorld` создан, сетка и месторождения |
 | `tests/unit/scene/Level.test.ts` | «клик по зданию выбирает его» | снимок здания |
+| `tests/unit/scene/Level.test.ts` | «клик по юниту выбирает его» | снимок юнита |
 | `tests/unit/scene/Level.test.ts` | «клик по месторождению» | снимок месторождения |
 | `tests/unit/scene/Level.test.ts` | «клик по пустой клетке сбрасывает» | `null` и подписчик |
 | `tests/unit/scene/Level.test.ts` | «update тикает мир» | `GameWorld.update` вызван с игровым временем |
 | `tests/unit/scene/Level.test.ts` | «пауза останавливает мир» | `update` при паузе не двигает мир |
+| `tests/unit/scene/Level.test.ts` | «create не отдаёт склад, пока объект не выбран» | снимок склада `null` на старте |
+| `tests/unit/scene/Level.test.ts` | «клик по складу отдаёт снимок его запасов» | снимок выбранного склада |
+| `tests/unit/scene/Level.test.ts` | «клик по штабу не отдаёт склад» / «клик по юниту не отдаёт склад» | снимок `null` для не-склада |
+| `tests/unit/scene/Level.test.ts` | «тик обновляет снимок выбранного склада» | обновление снимка на тике |
+| `tests/unit/economy/WarehouseNetwork.test.ts` | «запасы складов не смешиваются» | раздельные склады |
+| `tests/unit/economy/WarehouseNetwork.test.ts` | «оплата списывает из складов по порядку» | общая оплата |
 | `tests/unit/useGame.test.ts` | «mounted создаёт игру и подписки» | оба обработчика установлены |
 | `tests/unit/useGame.test.ts` | «selectionInfo получает снимок» | объект выбора попадает в ref |
+| `tests/unit/useGame.test.ts` | «selectionInfo получает снимок юнита» | снимок юнита попадает в ref |
+| `tests/unit/useGame.test.ts` | «store updates are exposed through a reactive ref» | снимок склада попадает в ref |
 | `tests/integration/BuildAndMine.test.ts` | «директор → стройка → добыча» | склад строится, рудник активируется и пополняет склад |
 | `tests/integration/BuildAndMine.test.ts` | «нехватка ресурсов останавливает стройку» | задача ждёт, здание не активно |
 

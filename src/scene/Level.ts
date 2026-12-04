@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import gameConfig from "@app/config/gameConfig";
 import GameClock from "@app/core/GameClock";
+import GameWorld from "@app/core/GameWorld";
 import Point from "@app/core/Point";
 import Random from "@app/core/Random";
 import WorldMap from "@app/world/WorldMap";
@@ -9,6 +10,11 @@ import SceneRenderer from "@app/scene/SceneRenderer";
 import CameraController from "@app/scene/CameraController";
 import type Deposit from "@app/world/Deposit";
 import type { DepositInfo } from "@app/world/Deposit";
+import type Building from "@app/buildings/Building";
+import type { BuildingInfo } from "@app/buildings/Building";
+import type Unit from "@app/units/Unit";
+import type { UnitInfo } from "@app/units/Unit";
+import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
 
 const PAUSE_KEY = " ";
 const SPEED_KEYS = gameConfig.clock.speeds.filter((speed) => speed > 0).map(String);
@@ -20,7 +26,15 @@ export interface SimulationInfo {
   speed: number;
 }
 
-export type SelectionChangeHandler = (info: DepositInfo | null) => void;
+export type SelectedObject = Deposit | Building | Unit;
+
+export type SelectedInfo =
+  | { kind: "deposit"; deposit: DepositInfo }
+  | { kind: "building"; building: BuildingInfo }
+  | { kind: "unit"; unit: UnitInfo };
+
+export type SelectionChangeHandler = (info: SelectedInfo | null) => void;
+export type StoreChangeHandler = (info: ResourceStoreInfo | null) => void;
 export type SimulationChangeHandler = (info: SimulationInfo) => void;
 
 export interface PointerLike {
@@ -42,15 +56,19 @@ export default class Level extends Phaser.Scene {
 
   map: WorldMap | null;
 
+  world: GameWorld | null;
+
   sceneRenderer: SceneRenderer | null;
 
   cameraController: CameraController | null;
 
   cursors: Phaser.Types.Input.Keyboard.CursorKeys | null;
 
-  selection: Deposit | null;
+  selection: SelectedObject | null;
 
   selectionChangeHandler: SelectionChangeHandler | null;
+
+  storeChangeHandler: StoreChangeHandler | null;
 
   simulationChangeHandler: SimulationChangeHandler | null;
 
@@ -58,11 +76,13 @@ export default class Level extends Phaser.Scene {
     super();
     this.clock = new GameClock();
     this.map = null;
+    this.world = null;
     this.sceneRenderer = null;
     this.cameraController = null;
     this.cursors = null;
     this.selection = null;
     this.selectionChangeHandler = null;
+    this.storeChangeHandler = null;
     this.simulationChangeHandler = null;
   }
 
@@ -70,6 +90,7 @@ export default class Level extends Phaser.Scene {
     this.createWorld();
     this.createCamera();
     this.bindInput();
+    this.notifyStore();
   }
 
   createWorld(): void {
@@ -79,8 +100,9 @@ export default class Level extends Phaser.Scene {
     ).generate() as WorldMap;
 
     this.map = generated;
+    this.world = new GameWorld(generated);
     this.sceneRenderer = new SceneRenderer(this, generated);
-    this.sceneRenderer.render();
+    this.sceneRenderer.render(this.world);
   }
 
   createCamera(): void {
@@ -105,7 +127,7 @@ export default class Level extends Phaser.Scene {
       return;
     }
 
-    this.tickClock(delta);
+    this.tickWorld(delta);
     this.panCamera(delta);
   }
 
@@ -113,8 +135,23 @@ export default class Level extends Phaser.Scene {
     return this.cameraController !== null;
   }
 
-  tickClock(delta: number): void {
-    this.clock.tick(delta);
+  tickWorld(delta: number): void {
+    const elapsed = this.clock.tick(delta);
+    if (elapsed <= 0) {
+      return;
+    }
+
+    this.advanceWorld(elapsed);
+  }
+
+  advanceWorld(elapsed: number): void {
+    if (!this.world) {
+      return;
+    }
+
+    this.world.update(elapsed);
+    this.requireRenderer().refresh(this.world);
+    this.notifyStore();
   }
 
   panCamera(delta: number): void {
@@ -149,10 +186,36 @@ export default class Level extends Phaser.Scene {
   }
 
   handlePointerDown(pointer: PointerLike): void {
-    const worldPoint = this.toWorldPoint(pointer);
-    const deposit = this.requireMap().getDepositAt(worldPoint.getX(), worldPoint.getY());
+    this.selectAt(this.toWorldPoint(pointer));
+  }
 
-    this.selectDeposit(deposit);
+  selectAt(cell: Point): void {
+    this.selectUnitOrFallback(this.requireWorld().getUnitAt(cell.getX(), cell.getY()), cell);
+  }
+
+  selectUnitOrFallback(unit: Unit | null, cell: Point): void {
+    if (unit) {
+      this.selectUnit(unit);
+      return;
+    }
+
+    this.selectCellObject(cell);
+  }
+
+  selectCellObject(cell: Point): void {
+    this.selectBuildingOrFallback(
+      this.requireMap().getBuildingAt(cell.getX(), cell.getY()),
+      cell
+    );
+  }
+
+  selectBuildingOrFallback(building: Building | null, cell: Point): void {
+    if (building) {
+      this.selectBuilding(building);
+      return;
+    }
+
+    this.selectDeposit(this.requireMap().getDepositAt(cell.getX(), cell.getY()));
   }
 
   /**
@@ -171,27 +234,62 @@ export default class Level extends Phaser.Scene {
 
     this.highlightSelection(deposit);
     this.notifySelection();
+    this.notifyStore();
   }
 
-  highlightSelection(deposit: Deposit | null): void {
-    if (!deposit) {
-      this.requireRenderer().clearSelection();
+  selectBuilding(building: Building | null): void {
+    this.selection = building;
+
+    this.highlightSelection(building);
+    this.notifySelection();
+    this.notifyStore();
+  }
+
+  selectUnit(unit: Unit | null): void {
+    this.selection = unit;
+
+    this.highlightSelection(unit);
+    this.notifySelection();
+    this.notifyStore();
+  }
+
+  highlightSelection(selection: SelectedObject | null): void {
+    if (!selection) {
+      this.clearSelectionHighlight();
       return;
     }
 
-    this.requireRenderer().select(deposit);
+    this.highlightObject(selection);
+  }
+
+  highlightObject(selection: SelectedObject): void {
+    if (isUnit(selection)) {
+      this.requireRenderer().selectUnit(selection);
+      return;
+    }
+
+    this.highlightNonUnit(selection);
+  }
+
+  highlightNonUnit(selection: Deposit | Building): void {
+    if (isBuilding(selection)) {
+      this.requireRenderer().selectBuilding(selection);
+      return;
+    }
+
+    this.requireRenderer().select(selection);
   }
 
   setSelectionChangeHandler(handler: SelectionChangeHandler | null): void {
     this.selectionChangeHandler = handler;
   }
 
-  getSelectionInfo(): DepositInfo | null {
+  getSelectionInfo(): SelectedInfo | null {
     if (!this.selection) {
       return null;
     }
 
-    return this.selection.getInfo();
+    return toSelectedInfo(this.selection);
   }
 
   notifySelection(): void {
@@ -204,6 +302,30 @@ export default class Level extends Phaser.Scene {
 
   setSimulationChangeHandler(handler: SimulationChangeHandler | null): void {
     this.simulationChangeHandler = handler;
+  }
+
+  setStoreChangeHandler(handler: StoreChangeHandler | null): void {
+    this.storeChangeHandler = handler;
+  }
+
+  getStoreInfo(): ResourceStoreInfo | null {
+    return this.selectedWarehouseInfo();
+  }
+
+  selectedWarehouseInfo(): ResourceStoreInfo | null {
+    if (!this.selection || !isBuilding(this.selection)) {
+      return null;
+    }
+
+    return this.requireWorld().getStoreInfo(this.selection);
+  }
+
+  notifyStore(): void {
+    if (!this.storeChangeHandler) {
+      return;
+    }
+
+    this.storeChangeHandler(this.getStoreInfo());
   }
 
   getSimulationInfo(): SimulationInfo {
@@ -274,7 +396,9 @@ export default class Level extends Phaser.Scene {
 
   handleShutdown(): void {
     this.selection = null;
+    this.world = null;
     this.selectionChangeHandler = null;
+    this.storeChangeHandler = null;
     this.simulationChangeHandler = null;
     this.cursors = null;
     this.clearSelectionHighlight();
@@ -294,6 +418,14 @@ export default class Level extends Phaser.Scene {
     }
 
     return this.map;
+  }
+
+  requireWorld(): GameWorld {
+    if (!this.world) {
+      throw new Error("мир ещё не создан");
+    }
+
+    return this.world;
   }
 
   requireRenderer(): SceneRenderer {
@@ -319,4 +451,28 @@ export default class Level extends Phaser.Scene {
 
     return this.input.keyboard;
   }
+}
+
+function toSelectedInfo(selection: SelectedObject): SelectedInfo {
+  if (isUnit(selection)) {
+    return { kind: "unit", unit: selection.getInfo() };
+  }
+
+  return toNonUnitSelectedInfo(selection);
+}
+
+function toNonUnitSelectedInfo(selection: Deposit | Building): SelectedInfo {
+  if (isBuilding(selection)) {
+    return { kind: "building", building: selection.getInfo() };
+  }
+
+  return { kind: "deposit", deposit: selection.getInfo() };
+}
+
+function isUnit(selection: SelectedObject): selection is Unit {
+  return typeof (selection as Unit).getPixelPosition === "function";
+}
+
+function isBuilding(selection: SelectedObject): selection is Building {
+  return typeof (selection as Building).getState === "function";
 }
