@@ -241,6 +241,10 @@
 
 ## 15. Текущее состояние кода
 
+Раздел отвечает на вопрос «где что лежит», а не «как это работает». Механику,
+порядок вызовов и инварианты держит «Карта механизма» ниже — её читают при
+отладке.
+
 - `src/config/gameConfig.ts` — все константы MVP (мир, камера, экономика, здания,
   директор, часы) и интерфейсы `GameConfig`, `ResourceVisual`, `WorldSize`,
   `BuildingVisual`, `UnitVisual`.
@@ -264,6 +268,57 @@
   карточкой объекта (месторождение, здание или юнит) и индикатором паузы/скорости.
 - Тесты — Jest (`tests/unit`, `tests/integration`), только `.test.ts`, покрытие 100 %
   (порог в `package.json`); типы проверяет `npm run typecheck` (`vue-tsc`).
+
+### Карта механизма
+
+Читать перед отладкой: кто кого вызывает за тик, какие инварианты держатся и где
+ставить breakpoint. Обновлять вместе с изменением, затрагивающим подсистему.
+
+#### 15.1. Тик симуляции
+
+```
+Phaser.Scene.update(delta)
+  └─ Level.tickWorld(delta)
+       └─ GameClock.tick(delta)      // 0 на паузе/скорости 0/дельта ≤ 0
+            └─ Level.advanceWorld(elapsed)
+                 ├─ GameWorld.update(elapsed)
+                 │    ├─ DebugDirector.update(elapsed)   // ставит задачи по таймеру
+                 │    ├─ dispatchTasks()                 // свободный строитель ← очередь
+                 │    ├─ tickBuilders(elapsed)           // движение и прогресс
+                 │    ├─ syncMines()                     // находим активные рудники
+                 │    └─ tickMines(elapsed)              // добыча по интервалу
+                 ├─ SceneRenderer.refresh(world)
+                 └─ notifyStore()
+```
+
+Пауза реализована только тем, что `GameClock.tick` возвращает 0 и `Level.tickWorld`
+выходит — ни один таймер домена не видит `Date.now()`.
+
+#### 15.2. Подсистемы
+
+| Подсистема | Ответственность | Ключевые взаимодействия | Инварианты |
+| --- | --- | --- | --- |
+| `GameWorld` | Оркестратор: стартовая сцена, выдача задач, стройка, добыча | Вызывает директор, очередь, строителей, рудники; отдаёт снимки сцене | Порядок `update` фиксирован (15.1) |
+| `WorldMap` / `Tile` | Сетка 100 × 100, занятость, месторождения, стартовая зона | `BuildingPlacement`, `PathFinder`, `Deposit` | Клетка здания занята и непроходима; месторождение не застраивается |
+| `PathFinder` | A* по четырём соседям со стоимостью клетки | `GameWorld` строит пути строителям | Путь строится только между проходимыми клетками |
+| `ConstructionQueue` | Порядок задач: стройка раньше ремонта, приоритет, FIFO | `GameWorld.dispatchTasks`, `DebugDirector` | Задача покидает очередь при выдаче и возвращается при ошибке пути |
+| `ConstructionTask` | Смета, доставленное, прогресс, ремонт | `GameWorld`, `Builder` | `isReady` = доставлено не меньше сметы по каждому типу |
+| `Builder` / `Unit` | Позиция в пикселях и клетке, HP, путь, занятость | `GameWorld`, `SceneRenderer` | `isBusy` = есть задача или не `idle` |
+| `MineProduction` | Добыча по интервалу из `Deposit` | `GameWorld.syncMines`, `Deposit` | Добыча не идёт, если рудник не `active` или месторождение пусто |
+| `WarehouseNetwork` / `ResourceStore` | Отдельный запас на каждый склад, ёмкость 1000 | `GameWorld`, `MineProduction` | Остатки складов не смешиваются; сверх ёмкости не принимается |
+| `SceneRenderer` | Отрисовка сетки, месторождений, зданий, юнитов, выбора | `Level`, `WorldMap`, `GameWorld` | Рендер не меняет домен, читает только геттеры |
+| `Level` | Phaser-адаптер: ввод, камера, тик, уведомления Vue | `GameWorld`, `SceneRenderer`, `CameraController` | Вход в домен — только `GameWorld.update` и геттеры |
+
+#### 15.3. Точки отладки
+
+- Симуляция не идёт — `Level.tickWorld`, `GameClock.tick` (пауза или скорость 0).
+- Строитель стоит — `GameWorld.dispatchTo` (нет задачи), `dispatchPath` (путь не
+  найден), `Builder.isBusy`.
+- Рудник не добывает — `MineProduction.isActive`, `produceOnce` (целевой склад не
+  найден или месторождение пусто).
+- Задача не стартует — `GameWorld.tryDispatch` (`canAfford`), `ConstructionTask.isReady`.
+- Сцена не обновляется — `Level.advanceWorld`, `SceneRenderer.refresh`.
+
 
 ## 16. Открытые вопросы
 

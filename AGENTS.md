@@ -35,6 +35,13 @@
   перезаписывает.
 - Правила написания артефактов (`proposal.md`, `spec.md`, `design.md`, `tasks.md`) —
   скилл `alxmrz_kit_spec-authoring`. Загружайте перед работой над спекой.
+- Формат артефактов задаёт локальная схема `openspec/schemas/mvp/` плюс `rules:` в
+  `openspec/config.yaml`. Это не рекомендации, а контракт: `proposal.md` — страница владельца с
+  таблицей правил П1…Пn, после неё обязательна остановка на подтверждение; `tasks.md` — только
+  вертикальные срезы. Правки формата — в схему/конфиг, а не в отдельный change.
+- Владельцу не нужно читать `specs/` и `design.md` целиком: его маршрут — `proposal.md`
+  (правила), демо-строки `tasks.md`, «Карта механизма» в `DESIGN-DOC.md`. Если для понимания
+  этапа пришлось читать дельты — сначала правьте proposal, потом код.
 
 ## 3.1. Инкапсуляция и тесты
 
@@ -82,7 +89,10 @@
 - `tests/` — Jest-тесты (`tests/unit`, `tests/integration`) и стабы сцены
   (`tests/helpers/scene.ts`).
 - `public/` — HTML-шаблон для `HtmlWebpackPlugin`; сборка кладётся в `dist/`.
-- `openspec/` — спеки и изменения (spec-driven workflow).
+- `openspec/` — спеки и изменения. Для планирования используется локальная схема
+  `openspec/schemas/mvp/` (форк `spec-driven`): `proposal.md` — документ владельца с таблицей
+  правил П1…Пn, `tasks.md` — вертикальные срезы с демо-строкой. Правила артефактов лежат в
+  `openspec/config.yaml` (`rules:`), их и правьте, если формат генерации нужно поменять.
 - Конфиги: `tsconfig.json`, `webpack.config.js`, `babel.config.js`, секция `jest` в
   `package.json`.
 - `tests/unit/tooling/` — контракт языка: `ProjectLanguage`, `LayerBoundaries`,
