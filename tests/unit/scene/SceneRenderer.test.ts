@@ -111,7 +111,27 @@ function makeWorld(overrides: Partial<{ buildings: Building[]; units: Unit[] }> 
   return {
     getBuildings: () => overrides.buildings ?? [],
     getUnits: () => overrides.units ?? [],
+    getLastPath: () => null,
   } as unknown as GameWorld;
+}
+
+interface PathSceneHarness extends SceneHarness {
+  add: SceneFactoriesMock & { graphics: jest.Mock };
+}
+
+function makePathScene(): { scene: PathSceneHarness; renderer: SceneRenderer; graphics: Record<string, jest.Mock> } {
+  const setup = makeRenderer();
+  const scene = setup.scene as PathSceneHarness;
+  const graphics: Record<string, jest.Mock> = {};
+  graphics.lineStyle = jest.fn().mockReturnValue(graphics);
+  graphics.beginPath = jest.fn().mockReturnValue(graphics);
+  graphics.moveTo = jest.fn().mockReturnValue(graphics);
+  graphics.lineTo = jest.fn().mockReturnValue(graphics);
+  graphics.strokePath = jest.fn().mockReturnValue(graphics);
+  graphics.destroy = jest.fn();
+  scene.add.graphics = jest.fn().mockReturnValue(graphics);
+
+  return { scene, renderer: setup.renderer, graphics };
 }
 
 function makeUnit(x = 3, y = 4, type = "builder"): Unit {
@@ -181,6 +201,25 @@ test("здание — прямоугольник, подпись и HP", functi
 
   const label = renderer.getBuildingLabel(building) as TextStub;
   expect(label.text).toBe("warehouse 700/800");
+});
+
+test("дорога своим цветом", function () {
+  const { scene, renderer } = makeRenderer();
+  const road = makeBuilding("road", 4, 4);
+
+  renderer.drawBuilding(road);
+
+  expect(scene.add.rectangle.mock.calls[0][4]).toBe(gameConfig.scene.buildings.roadColor);
+});
+
+test("подпись прочности дороги", function () {
+  const { renderer } = makeRenderer();
+  const road = makeBuilding("road", 4, 4);
+  road.damage(30);
+
+  renderer.drawBuilding(road);
+
+  expect((renderer.getBuildingLabel(road) as TextStub).text).toBe("road 70/100");
 });
 
 test("повторная отрисовка здания не создаёт дублей", function () {
@@ -659,6 +698,107 @@ test("refresh обновляет подпись состояния грузов�
   state = "idle";
   renderer.refresh(world);
   expect((renderer.getUnitLabel(truck) as TextStub).text).toBe("");
+});
+
+test("отладочный путь с участком дороги", function () {
+  const { scene, renderer } = makePathScene();
+  const trace = {
+    cells: [new Point(0, 0), new Point(1, 0)],
+    roadFlags: [true, false],
+  };
+
+  renderer.showPath(trace);
+
+  expect(scene.add.graphics).toHaveBeenCalledTimes(1);
+  expect(renderer.pathGraphics).not.toBeNull();
+  expect((scene.add.graphics.mock.results[0]!.value as { lineStyle: jest.Mock }).lineStyle).toHaveBeenCalledWith(
+    gameConfig.scene.debug.strokeWidth,
+    gameConfig.scene.debug.pathColor
+  );
+  expect((scene.add.graphics.mock.results[0]!.value as { lineStyle: jest.Mock }).lineStyle).toHaveBeenCalledWith(
+    gameConfig.scene.debug.strokeWidth,
+    gameConfig.scene.debug.roadColor
+  );
+});
+
+test("путь без дорог", function () {
+  const { scene, renderer } = makePathScene();
+  const trace = {
+    cells: [new Point(0, 0), new Point(1, 0)],
+    roadFlags: [false, false],
+  };
+
+  renderer.showPath(trace);
+
+  const created = scene.add.graphics.mock.results[0]!.value as { lineStyle: jest.Mock };
+  expect(created.lineStyle).toHaveBeenCalledTimes(1);
+  expect(created.lineStyle).toHaveBeenCalledWith(
+    gameConfig.scene.debug.strokeWidth,
+    gameConfig.scene.debug.pathColor
+  );
+});
+
+test("последняя клетка пути по дороге не рисует отрезок", function () {
+  const { scene, renderer } = makePathScene();
+  const trace = {
+    cells: [new Point(0, 0), new Point(1, 0)],
+    roadFlags: [false, true],
+  };
+
+  renderer.showPath(trace);
+
+  const created = scene.add.graphics.mock.results[0]!.value as { lineStyle: jest.Mock };
+  expect(created.lineStyle).toHaveBeenCalledWith(
+    gameConfig.scene.debug.strokeWidth,
+    gameConfig.scene.debug.roadColor
+  );
+});
+
+test("повторный showPath удаляет предыдущий слой", function () {
+  const { scene, renderer } = makePathScene();
+  const first = {
+    cells: [new Point(0, 0), new Point(1, 0)],
+    roadFlags: [false, false],
+  };
+
+  renderer.showPath(first);
+  const firstGraphics = scene.add.graphics.mock.results[0]!.value as { destroy: jest.Mock };
+  renderer.showPath(first);
+
+  expect(firstGraphics.destroy).toHaveBeenCalledTimes(1);
+  expect(scene.add.graphics).toHaveBeenCalledTimes(2);
+});
+
+test("refreshPath без пути очищает слой", function () {
+  const { scene, renderer } = makePathScene();
+  const trace = {
+    cells: [new Point(0, 0), new Point(1, 0)],
+    roadFlags: [false, false],
+  };
+  renderer.showPath(trace);
+  const graphics = scene.add.graphics.mock.results[0]!.value as { destroy: jest.Mock };
+
+  renderer.refreshPath(makeWorld());
+
+  expect(graphics.destroy).toHaveBeenCalledTimes(1);
+  expect(renderer.pathGraphics).toBeNull();
+});
+
+test("refreshPath рисует путь из мира", function () {
+  const { scene, renderer } = makePathScene();
+  const trace = {
+    cells: [new Point(0, 0), new Point(1, 0)],
+    roadFlags: [true, false],
+  };
+  const world = {
+    getBuildings: () => [],
+    getUnits: () => [],
+    getLastPath: () => trace,
+  } as unknown as GameWorld;
+
+  renderer.refresh(world);
+
+  expect(scene.add.graphics).toHaveBeenCalledTimes(1);
 });
 
 test("снимок без поля состояния не ломает подпись", function () {

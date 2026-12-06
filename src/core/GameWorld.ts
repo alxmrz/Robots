@@ -8,6 +8,7 @@ import MineProduction from "@app/buildings/MineProduction";
 import ConstructionQueue from "@app/construction/ConstructionQueue";
 import DebugDirector from "@app/construction/DebugDirector";
 import ConstructionTask from "@app/construction/ConstructionTask";
+import RoadPlanner from "@app/construction/RoadPlanner";
 import WarehouseNetwork from "@app/economy/WarehouseNetwork";
 import ResourceStore from "@app/economy/ResourceStore";
 import type { BuildingCost } from "@app/buildings/BuildingDefinition";
@@ -25,12 +26,19 @@ import type { BuildingType } from "@app/buildings/BuildingType";
 import type WorldMap from "@app/world/WorldMap";
 
 const UNIT_SPAWN_OFFSET = 3;
+const DEFAULT_TRAVEL_MULTIPLIER = 1;
+const ROAD_BUILDING_TYPE = "road";
 const NEIGHBOR_OFFSETS: [number, number][] = [
   [-1, 0],
   [1, 0],
   [0, -1],
   [0, 1],
 ];
+
+export interface PathTrace {
+  cells: Point[];
+  roadFlags: boolean[];
+}
 
 export default class GameWorld implements LogisticsWorld {
   private map: WorldMap;
@@ -44,6 +52,8 @@ export default class GameWorld implements LogisticsWorld {
   private queue: ConstructionQueue;
 
   private director: DebugDirector;
+
+  private roadPlanner: RoadPlanner;
 
   private pathFinder: PathFinder;
 
@@ -59,6 +69,8 @@ export default class GameWorld implements LogisticsWorld {
 
   private trucks: Truck[];
 
+  private lastPath: PathTrace | null;
+
   constructor(map: WorldMap) {
     this.map = map;
     this.store = new WarehouseNetwork();
@@ -70,9 +82,11 @@ export default class GameWorld implements LogisticsWorld {
     this.units = [];
     this.mines = [];
     this.trucks = [];
+    this.lastPath = null;
     this.requests = new RequestQueue();
     this.dispatcher = new Dispatcher(this.requests, this.store);
     this.director = new DebugDirector(this.queue, map, this.placement, this.registry);
+    this.roadPlanner = new RoadPlanner(this.registry);
     this.createStartScene();
   }
 
@@ -211,6 +225,7 @@ export default class GameWorld implements LogisticsWorld {
       return;
     }
 
+    this.recordPath(path.path);
     this.startTask(builder, task, path.path);
   }
 
@@ -265,6 +280,7 @@ export default class GameWorld implements LogisticsWorld {
 
   completeTask(builder: Builder, task: ConstructionTask): void {
     task.complete();
+    this.map.applyBuildingPassage(task.getBuilding());
     this.requests.removeFor(task);
     this.trackWarehouse(task.getBuilding());
     builder.clearTask();
@@ -396,6 +412,27 @@ export default class GameWorld implements LogisticsWorld {
 
   getMap(): WorldMap {
     return this.map;
+  }
+
+  planRoadTo(building: Building): void {
+    this.roadPlanner.plan(this.map, this.queue, building);
+  }
+
+  recordPath(path: Point[]): void {
+    this.lastPath = {
+      cells: path.map((cell) => new Point(cell.getX(), cell.getY())),
+      roadFlags: path.map((cell) => this.isRoadCell(cell)),
+    };
+  }
+
+  isRoadCell(cell: Point): boolean {
+    const building = this.map.getBuildingAt(cell.getX(), cell.getY());
+
+    return building !== null && building.getType() === ROAD_BUILDING_TYPE;
+  }
+
+  getLastPath(): PathTrace | null {
+    return this.lastPath;
   }
 
   getPathFinder(): PathFinder {

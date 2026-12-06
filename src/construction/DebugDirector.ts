@@ -2,6 +2,7 @@ import gameConfig from "@app/config/gameConfig";
 import Point from "@app/core/Point";
 import Building from "@app/buildings/Building";
 import ConstructionTask from "@app/construction/ConstructionTask";
+import RoadPlanner from "@app/construction/RoadPlanner";
 import type ConstructionQueue from "@app/construction/ConstructionQueue";
 import type BuildingRegistry from "@app/buildings/BuildingRegistry";
 import type BuildingPlacement from "@app/buildings/BuildingPlacement";
@@ -25,6 +26,8 @@ export default class DebugDirector {
 
   private registry: BuildingRegistry;
 
+  private roadPlanner: RoadPlanner;
+
   private elapsedMs: number;
 
   private placed: Set<BuildingType>;
@@ -39,6 +42,7 @@ export default class DebugDirector {
     this.map = map;
     this.placement = placement;
     this.registry = registry;
+    this.roadPlanner = new RoadPlanner(registry);
     this.elapsedMs = 0;
     this.placed = new Set<BuildingType>();
   }
@@ -87,6 +91,7 @@ export default class DebugDirector {
     const building = new Building(definition, spot.getX(), spot.getY(), "planned");
     this.map.addBuilding(building);
     this.queue.add(ConstructionTask.forBuild(definition, building));
+    this.roadPlanner.plan(this.map, this.queue, building);
     this.placed.add(type);
   }
 

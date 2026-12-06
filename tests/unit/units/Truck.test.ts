@@ -147,3 +147,22 @@ test("снимок без груза — пустые поля", function () {
   expect(info.cargoType).toBe("");
   expect(info.cargoAmount).toBe(0);
 });
+
+test("рейс по дороге быстрее", function () {
+  const roadMap = new WorldMap();
+  const road = makeBuilding("road", 0, 0);
+  roadMap.addBuilding(road);
+  roadMap.applyBuildingPassage(road);
+  const truck = new Truck(roadMap, new Point(0, 0));
+
+  truck.setPickupPath([new Point(0, 0), new Point(1, 0)]);
+
+  expect(truck.currentTravelMultiplier()).toBe(gameConfig.world.roadSpeedMultiplier);
+  expect(truck.distanceFor(100)).toBe(
+    (gameConfig.units.speedPxPerSecond * 100 * gameConfig.world.roadSpeedMultiplier) / 1000
+  );
+
+  truck.update(100);
+
+  expect(truck.getPixelPosition().getX()).toBeGreaterThan(0);
+});

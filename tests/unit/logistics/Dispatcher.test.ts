@@ -76,6 +76,7 @@ function makeSetup(stock = 100, amount = 10): Setup {
     getWarehouses: () => network,
     getMines: () => [],
     findApproach: (building: Building) => approachFor(map, building),
+    recordPath: () => undefined,
     settleDelivery: (truck: Truck) => {
       const job = truck.getJob();
       const cargo = truck.getCargo();
@@ -234,6 +235,7 @@ function makeSupplySetup(stock = 10, capacity = 50): SupplySetup {
     getWarehouses: () => network,
     getMines: () => [mine],
     findApproach: (building: Building) => approachFor(map, building),
+    recordPath: () => undefined,
     settleDelivery: (truck: Truck) => {
       const cargo = truck.getCargo();
 

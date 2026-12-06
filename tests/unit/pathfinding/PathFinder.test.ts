@@ -3,6 +3,7 @@ import PathFinder from "@app/pathfinding/PathFinder";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
 import type { PathResult } from "@app/pathfinding/PathFinder";
+import { makeBuilding } from "../../helpers/buildings";
 
 interface FinderSetup {
   map: WorldMap;
@@ -124,4 +125,16 @@ test("стоимость с дорогой", function () {
   const result = found(finder.findPath(new Point(0, 0), new Point(1, 0)));
 
   expect(result.cost).toBe(gameConfig.world.roadTileCost);
+});
+
+test("здание не проходимо, дорога проходима", function () {
+  const { map, finder } = makeFinder();
+  const warehouse = makeBuilding("warehouse", 1, 0);
+  const road = makeBuilding("road", 1, 1);
+  map.addBuilding(warehouse);
+  map.addBuilding(road);
+  map.getTile(1, 1)!.setPassable(true);
+
+  expect(finder.findPath(new Point(1, 0), new Point(1, 0))).toBeNull();
+  expect(finder.findPath(new Point(0, 1), new Point(1, 1))).not.toBeNull();
 });

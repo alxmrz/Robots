@@ -2,6 +2,7 @@ import Unit from "@app/units/Unit";
 import Point from "@app/core/Point";
 import WorldMap from "@app/world/WorldMap";
 import gameConfig from "@app/config/gameConfig";
+import { makeBuilding } from "../../helpers/buildings";
 
 const map = new WorldMap();
 
@@ -84,4 +85,32 @@ test("путь из одной точки сразу завершён", function
 
   expect(unit.hasArrived()).toBe(true);
   expect(unit.isBusy()).toBe(false);
+});
+
+test("скорость на дороге", function () {
+  const roadMap = new WorldMap();
+  const road = makeBuilding("road", 0, 0);
+  roadMap.addBuilding(road);
+  roadMap.applyBuildingPassage(road);
+  const unit = new Unit("builder", roadMap, new Point(0, 0));
+
+  expect(unit.currentTravelMultiplier()).toBe(gameConfig.world.roadSpeedMultiplier);
+  expect(unit.distanceFor(100)).toBe(
+    (gameConfig.units.speedPxPerSecond * 100 * gameConfig.world.roadSpeedMultiplier) / 1000
+  );
+});
+
+test("возврат к базовой скорости", function () {
+  const roadMap = new WorldMap();
+  const road = makeBuilding("road", 0, 0);
+  roadMap.addBuilding(road);
+  roadMap.applyBuildingPassage(road);
+  const unit = new Unit("builder", roadMap, new Point(0, 0));
+
+  unit.setPath([new Point(0, 0), new Point(1, 0)]);
+  unit.update(100);
+
+  expect(unit.getPosition().getX()).toBe(1);
+  expect(unit.currentTravelMultiplier()).toBe(1);
+  expect(unit.distanceFor(100)).toBe((gameConfig.units.speedPxPerSecond * 100) / 1000);
 });

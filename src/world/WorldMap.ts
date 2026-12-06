@@ -86,6 +86,14 @@ export default class WorldMap {
     return !this.tiles[y]![x]!.isOccupied();
   }
 
+  isPassable(x: number, y: number): boolean {
+    if (!this.isInBounds(x, y)) {
+      return false;
+    }
+
+    return this.tiles[y]![x]!.isPassable();
+  }
+
   occupy(x: number, y: number): boolean {
     if (!this.isFree(x, y)) {
       return false;
@@ -105,6 +113,16 @@ export default class WorldMap {
 
   pixelsToCell(px: number, py: number): Point {
     return new Point(Math.floor(px / this.tileSizePx), Math.floor(py / this.tileSizePx));
+  }
+
+  getTravelMultiplier(x: number, y: number): number {
+    const tile = this.getTile(x, y);
+
+    if (!tile) {
+      return 1;
+    }
+
+    return tile.getSpeedMultiplier();
   }
 
   addDeposit(deposit: Deposit): void {
@@ -148,10 +166,40 @@ export default class WorldMap {
 
     tile.occupy();
     tile.setBuilding(building);
+    this.openIfPassable(tile, building);
+  }
+
+  /**
+   * Проходимое здание (дорога) не перекрывает движение уже на площадке;
+   * скорость и стоимость клетки появляются только при активации.
+   */
+  openIfPassable(tile: Tile, building: Building): void {
+    if (building.getDefinition().isPassable()) {
+      tile.setPassable(true);
+    }
   }
 
   getBuildings(): Building[] {
     return this.buildings.slice();
+  }
+
+  applyBuildingPassage(building: Building): void {
+    if (!building.getDefinition().isPassable()) {
+      return;
+    }
+
+    building.getCells().forEach((cell) => this.openCell(cell));
+  }
+
+  openCell(cell: Point): void {
+    const tile = this.getTile(cell.getX(), cell.getY());
+    if (!tile) {
+      return;
+    }
+
+    tile.setPassable(true);
+    tile.setCost(gameConfig.world.roadTileCost);
+    tile.setSpeedMultiplier(gameConfig.world.roadSpeedMultiplier);
   }
 
   getBuildingAt(x: number, y: number): Building | null {

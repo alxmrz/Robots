@@ -41,7 +41,8 @@ test("директор → стройка → добыча", function () {
     () => world.getMines().some((mine) => mine.getBuffer().getAmount("stone") > 0)
   );
   expect(mined).toBe(true);
-  expect(world.getBuilders().every((builder) => !builder.isBusy())).toBe(true);
+  expect(world.getBuildings().some((building) => building.getType() === "road")).toBe(true);
+  expect(mineBuilding(world)!.getState()).toBe("active");
 });
 
 test("нехватка ресурсов останавливает стройку", function () {

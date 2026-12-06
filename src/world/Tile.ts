@@ -9,6 +9,10 @@ export default class Tile {
 
   occupied: boolean;
 
+  passable: boolean;
+
+  speedMultiplier: number;
+
   cost: number;
 
   deposit: Deposit | null;
@@ -19,6 +23,8 @@ export default class Tile {
     this.x = x;
     this.y = y;
     this.occupied = false;
+    this.passable = true;
+    this.speedMultiplier = 1;
     this.cost = gameConfig.world.defaultTileCost;
     this.deposit = null;
     this.building = null;
@@ -38,6 +44,23 @@ export default class Tile {
 
   occupy(): void {
     this.occupied = true;
+    this.passable = false;
+  }
+
+  isPassable(): boolean {
+    return this.passable;
+  }
+
+  setPassable(value: boolean): void {
+    this.passable = value;
+  }
+
+  getSpeedMultiplier(): number {
+    return this.speedMultiplier;
+  }
+
+  setSpeedMultiplier(value: number): void {
+    this.speedMultiplier = value;
   }
 
   getCost(): number {

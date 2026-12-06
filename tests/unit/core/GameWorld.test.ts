@@ -58,6 +58,14 @@ function plannedWarehouse(world: GameWorld): ConstructionTask {
   return ConstructionTask.forBuild(definition, building);
 }
 
+function plannedRoad(world: GameWorld, x: number, y: number): ConstructionTask {
+  const definition = world.getRegistry().get("road");
+  const building = new Building(definition, x, y, "planned");
+  world.getMap().addBuilding(building);
+
+  return ConstructionTask.forBuild(definition, building);
+}
+
 function advanceBuilders(world: GameWorld, predicate: () => boolean): boolean {
   for (let step = 0; step < MAX_STEPS && !predicate(); step += 1) {
     world.tickBuilders(STEP_MS);
@@ -165,6 +173,29 @@ test("стройка завершается", function () {
 
   world.tickBuilders(STEP_MS);
   expect(task.getBuilding().getState()).toBe("active");
+  expect(builder.isBusy()).toBe(false);
+});
+
+test("активация дороги включает стоимость и скорость", function () {
+  const world = makeWorld();
+  const spot = findFreeSpot(world, 1, 1);
+  const task = plannedRoad(world, spot.getX(), spot.getY());
+  task.deliver("stone", 1);
+  world.getQueue().add(task);
+
+  expect(world.getMap().isFree(spot.getX(), spot.getY())).toBe(false);
+  expect(world.getMap().getTravelMultiplier(spot.getX(), spot.getY())).toBe(1);
+
+  world.dispatchTasks();
+  const builder = world.getBuilders().find((candidate) => candidate.isBusy())!;
+  expect(advanceBuilders(world, () => task.isComplete())).toBe(true);
+  world.tickBuilders(STEP_MS);
+
+  expect(world.getMap().isFree(spot.getX(), spot.getY())).toBe(false);
+  expect(world.getMap().isPassable(spot.getX(), spot.getY())).toBe(true);
+  expect(world.getMap().getTravelMultiplier(spot.getX(), spot.getY())).toBe(
+    gameConfig.world.roadSpeedMultiplier
+  );
   expect(builder.isBusy()).toBe(false);
 });
 
@@ -552,6 +583,63 @@ test("частичная доставка оставляет заявку в о�
 
   expect(world.getRequests().findFor(task, "stone")).toBe(request);
   expect(request.getDelivered()).toBe(10);
+});
+
+test("здание строится без подъезда, задача не теряется", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
+  world.getQueue().add(task);
+  surroundBuilding(world, task.getBuilding());
+
+  world.planRoadTo(task.getBuilding());
+
+  const roads = world.getBuildings().filter((building) => building.getType() === "road");
+  expect(roads).toHaveLength(0);
+  expect(world.getQueue().has(task)).toBe(true);
+});
+
+function surroundBuilding(world: GameWorld, building: Building): void {
+  const offsets: [number, number][] = [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+  ];
+
+  building.getCells().forEach((cell) => {
+    offsets.forEach(([dx, dy]) => world.getMap().occupy(cell.getX() + dx, cell.getY() + dy));
+  });
+}
+
+test("последний путь запомнен", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
+  world.getQueue().add(task);
+
+  world.recordPath([new Point(0, 0), new Point(1, 0)]);
+
+  const trace = world.getLastPath()!;
+  expect(trace.cells.map((cell) => `${cell.getX()},${cell.getY()}`)).toEqual(["0,0", "1,0"]);
+  expect(trace.roadFlags).toEqual([false, false]);
+});
+
+test("последний путь отмечает клетки дороги", function () {
+  const world = makeWorld();
+  world.addActiveBuilding("road", new Point(3, 3));
+
+  world.recordPath([new Point(3, 3), new Point(4, 3)]);
+
+  expect(world.getLastPath()!.roadFlags).toEqual([true, false]);
+});
+
+test("getLastPath до пути — null", function () {
+  const world = makeWorld();
+
+  expect(world.getLastPath()).toBeNull();
 });
 
 test("доставка не на склад уходит на любой склад с местом", function () {

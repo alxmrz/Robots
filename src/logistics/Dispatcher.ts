@@ -16,6 +16,7 @@ export interface LogisticsWorld {
   getMines(): MineProduction[];
   findApproach(building: Building): Point | null;
   settleDelivery(truck: Truck): boolean;
+  recordPath(path: Point[]): void;
 }
 
 interface SourceCandidate {
@@ -298,6 +299,7 @@ export default class Dispatcher {
     this.reserve(job.request, job.source, job.type, job.amount);
     truck.assignJob(job);
     truck.setPickupPath(path);
+    world.recordPath(path);
 
     return true;
   }
@@ -399,6 +401,7 @@ export default class Dispatcher {
       return;
     }
 
+    world.recordPath(path);
     truck.setDeliveryPath(path);
   }
 

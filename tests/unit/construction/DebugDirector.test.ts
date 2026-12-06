@@ -6,6 +6,7 @@ import WorldMap from "@app/world/WorldMap";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
+import { makeBuilding } from "../../helpers/buildings";
 
 function makeDirector(): { director: DebugDirector; queue: ConstructionQueue; map: WorldMap } {
   const map = new WorldMap();
@@ -38,15 +39,28 @@ test("интервал ставит задачи", function () {
   ]);
 });
 
+test("директор планирует подъезд", function () {
+  const { director, queue, map } = makeDirector();
+  map.addBuilding(makeBuilding("hq", 0, 0));
+
+  director.update(gameConfig.director.intervalMs);
+
+  const roads = map.getBuildings().filter((building) => building.getType() === "road");
+  expect(roads.length).toBeGreaterThan(0);
+  expect(queue.size()).toBeGreaterThan(2);
+});
+
 test("нет дублей", function () {
   const { director, queue, map } = makeDirector();
   map.addDeposit(new Deposit("stone", 600, [new Point(20, 20)]));
 
   director.update(gameConfig.director.intervalMs);
+  const sizeAfterFirst = queue.size();
+  const buildingsAfterFirst = map.getBuildings().length;
   director.update(gameConfig.director.intervalMs);
 
-  expect(queue.size()).toBe(2);
-  expect(map.getBuildings()).toHaveLength(2);
+  expect(queue.size()).toBe(sizeAfterFirst);
+  expect(map.getBuildings()).toHaveLength(buildingsAfterFirst);
 });
 
 test("нулевой интервал игнорируется", function () {

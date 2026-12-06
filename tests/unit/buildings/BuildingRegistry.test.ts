@@ -34,6 +34,21 @@ test("флаги зданий", function () {
   expect(registry.has(BuildingType.MINE)).toBe(true);
 });
 
+test("дорога проходима, склад — нет", function () {
+  expect(registry.get("road").isPassable()).toBe(true);
+  expect(registry.get("warehouse").isPassable()).toBe(false);
+});
+
+test("параметры дороги", function () {
+  const road = registry.get("road");
+
+  expect(road.getWidth()).toBe(1);
+  expect(road.getHeight()).toBe(1);
+  expect(road.getCost()).toEqual({ stone: 1 });
+  expect(road.getMaxHp()).toBe(100);
+  expect(road.getPriority()).toBe(4);
+});
+
 test("неизвестный тип", function () {
   expect(() => registry.get("castle" as BuildingType)).toThrow("неизвестный тип здания");
   expect(registry.has("castle" as BuildingType)).toBe(false);

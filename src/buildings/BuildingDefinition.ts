@@ -18,6 +18,7 @@ export interface BuildingDefinition {
   getPriority(): number;
   requiresDeposit(): boolean;
   isEnergySource(): boolean;
+  isPassable(): boolean;
 }
 
 export interface BuildingDefinitionParams {
@@ -31,6 +32,7 @@ export interface BuildingDefinitionParams {
   priority: number;
   requiresDeposit: boolean;
   isEnergySource: boolean;
+  passable: boolean;
 }
 
 export function createDefinition(params: BuildingDefinitionParams): BuildingDefinition {
@@ -47,6 +49,7 @@ export function createDefinition(params: BuildingDefinitionParams): BuildingDefi
     getPriority: () => params.priority,
     requiresDeposit: () => params.requiresDeposit,
     isEnergySource: () => params.isEnergySource,
+    isPassable: () => params.passable,
   };
 }
 
@@ -64,5 +67,6 @@ export function definitionFor(type: BuildingType, config: GameConfig): BuildingD
     priority: config.buildings.priorities[type]!,
     requiresDeposit: config.buildings.requiresDeposit.includes(type),
     isEnergySource: config.buildings.energySources.includes(type),
+    passable: config.buildings.passable.includes(type),
   });
 }

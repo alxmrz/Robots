@@ -54,6 +54,15 @@ test("визуалы покрывают все добываемые ресурс
   });
 });
 
+test("цвета дороги и отладки", function () {
+  expect(gameConfig.scene.buildings.roadColor).not.toBe(
+    gameConfig.scene.buildings.defaultColor
+  );
+  expect(gameConfig.scene.debug.pathColor).not.toBe(gameConfig.scene.deposit.selectionColor);
+  expect(gameConfig.scene.debug.strokeWidth).toBe(2);
+  expect(gameConfig.scene.debug.roadColor).not.toBe(gameConfig.scene.debug.pathColor);
+});
+
 test("цвет подсветки выбора зарезервирован и не используется в отрисовке", function () {
   const { selectionColor } = gameConfig.scene.deposit;
   const displayColors = [
@@ -62,6 +71,7 @@ test("цвет подсветки выбора зарезервирован и �
     gameConfig.scene.deposit.defaultColor,
     gameConfig.scene.buildings.strokeColor,
     gameConfig.scene.buildings.defaultColor,
+    gameConfig.scene.buildings.roadColor,
     gameConfig.scene.units.builderColor,
     gameConfig.scene.units.truckColor,
     ...Object.values(gameConfig.resources.visuals).map((visual) => visual.color),
@@ -84,6 +94,10 @@ test("добыча рудника — 1 единица в секунду", funct
   expect(gameConfig.production.mine.seconds).toBe(1);
 });
 
+test("приоритет дороги", function () {
+  expect(gameConfig.buildings.priorities.road).toBe(4);
+});
+
 test("время погрузки/выгрузки и буфер рудника", function () {
   expect(gameConfig.units.truckLoadSeconds).toBe(1);
   expect(gameConfig.units.truckUnloadSeconds).toBe(1);
@@ -93,6 +107,7 @@ test("время погрузки/выгрузки и буфер рудника"
 test("флаги зданий и директор", function () {
   expect(gameConfig.buildings.requiresDeposit).toEqual(["mine"]);
   expect(gameConfig.buildings.energySources).toEqual(["hq", "powerPlant"]);
+  expect(gameConfig.buildings.passable).toEqual(["road"]);
   expect(gameConfig.director.intervalMs).toBe(5000);
   expect(gameConfig.director.buildings).toEqual(["mine", "warehouse"]);
   expect(typeof gameConfig.scene.buildings.defaultColor).toBe("number");

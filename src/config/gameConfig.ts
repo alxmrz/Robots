@@ -31,12 +31,19 @@ export interface BuildingVisual {
   strokeColor: number;
   strokeWidth: number;
   labelColor: number;
+  roadColor: number;
 }
 
 export interface UnitVisual {
   radius: number;
   builderColor: number;
   truckColor: number;
+}
+
+export interface DebugVisual {
+  pathColor: number;
+  roadColor: number;
+  strokeWidth: number;
 }
 
 export interface GameConfig {
@@ -87,6 +94,7 @@ export interface GameConfig {
     };
     buildings: BuildingVisual;
     units: UnitVisual;
+    debug: DebugVisual;
   };
   units: {
     starting: {
@@ -118,6 +126,7 @@ export interface GameConfig {
     buildSeconds: Record<string, number>;
     requiresDeposit: string[];
     energySources: string[];
+    passable: string[];
   };
   economy: {
     storageCapacity: number;
@@ -211,6 +220,7 @@ const gameConfig: GameConfig = {
     },
     buildings: {
       defaultColor: 0x78909c,
+      roadColor: 0x5c6bc0,
       strokeColor: 0x000000,
       strokeWidth: 2,
       labelColor: 0xffffff,
@@ -219,6 +229,11 @@ const gameConfig: GameConfig = {
       radius: 12,
       builderColor: 0x42a5f5,
       truckColor: 0xffa726,
+    },
+    debug: {
+      pathColor: 0xff7043,
+      roadColor: 0xffffff,
+      strokeWidth: 2,
     },
   },
   units: {
@@ -271,6 +286,7 @@ const gameConfig: GameConfig = {
       powerPlant: 6,
       mine: 5,
       converter: 5,
+      road: 4,
       powerLine: 3,
     },
     costs: {
@@ -295,6 +311,7 @@ const gameConfig: GameConfig = {
     },
     requiresDeposit: ["mine"],
     energySources: ["hq", "powerPlant"],
+    passable: ["road"],
   },
   economy: {
     storageCapacity: 1000,

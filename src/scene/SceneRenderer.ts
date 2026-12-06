@@ -6,6 +6,7 @@ import type WorldMap from "@app/world/WorldMap";
 import type Building from "@app/buildings/Building";
 import type Unit from "@app/units/Unit";
 import type GameWorld from "@app/core/GameWorld";
+import type { PathTrace } from "@app/core/GameWorld";
 
 const DIAMOND_VERTICES = 4;
 const TRIANGLE_VERTICES = 3;
@@ -36,6 +37,16 @@ export interface ShapeFactories {
   rectangle(x: number, y: number, width: number, height: number, color: number): DepositShape;
   polygon(x: number, y: number, points: { x: number; y: number }[], color: number): DepositShape;
   text(x: number, y: number, text: string): TextLike;
+  graphics(): GraphicsLike;
+}
+
+export interface GraphicsLike {
+  lineStyle(width: number, color: number): GraphicsLike;
+  beginPath(): GraphicsLike;
+  moveTo(x: number, y: number): GraphicsLike;
+  lineTo(x: number, y: number): GraphicsLike;
+  strokePath(): GraphicsLike;
+  destroy(): void;
 }
 
 export interface GridLike {
@@ -93,6 +104,8 @@ export default class SceneRenderer {
 
   selectedUnit: Unit | null;
 
+  pathGraphics: GraphicsLike | null;
+
   constructor(scene: SceneLike, map: WorldMap) {
     this.scene = scene;
     this.map = map;
@@ -102,6 +115,7 @@ export default class SceneRenderer {
     this.selected = null;
     this.selectedBuilding = null;
     this.selectedUnit = null;
+    this.pathGraphics = null;
   }
 
   getShape(deposit: Deposit): DepositShape | undefined {
@@ -264,7 +278,7 @@ export default class SceneRenderer {
     const config = gameConfig.scene.buildings;
     const bounds = this.buildingPixels(building);
     const shape = this.scene.add
-      .rectangle(bounds.x, bounds.y, bounds.width, bounds.height, config.defaultColor)
+      .rectangle(bounds.x, bounds.y, bounds.width, bounds.height, buildingColor(building))
       .setOrigin(0, 0)
       .setStrokeStyle(config.strokeWidth, config.strokeColor);
     const label = this.drawBuildingLabel(building, bounds);
@@ -310,6 +324,89 @@ export default class SceneRenderer {
   refresh(world: GameWorld): void {
     world.getBuildings().forEach((building) => this.updateBuilding(building));
     world.getUnits().forEach((unit) => this.updateUnit(unit));
+    this.refreshPath(world);
+  }
+
+  refreshPath(world: GameWorld): void {
+    const trace = world.getLastPath();
+
+    if (!trace) {
+      this.clearPath();
+      return;
+    }
+
+    this.showPath(trace);
+  }
+
+  showPath(trace: PathTrace): void {
+    this.clearPath();
+
+    const graphics = this.scene.add.graphics();
+
+    this.pathGraphics = graphics;
+    this.drawPathSegments(graphics, trace);
+  }
+
+  drawPathSegments(graphics: GraphicsLike, trace: PathTrace): void {
+    const config = gameConfig.scene.debug;
+
+    graphics.lineStyle(config.strokeWidth, config.pathColor);
+    this.drawPolyline(graphics, trace.cells, 0);
+
+    this.drawRoadSegments(graphics, trace.cells, trace.roadFlags);
+  }
+
+  drawRoadSegments(graphics: GraphicsLike, cells: Point[], roadFlags: boolean[]): void {
+    cells.forEach((cell, index) => {
+      if (!roadFlags[index]) {
+        return;
+      }
+
+      this.drawRoadSegment(graphics, cells, index);
+    });
+  }
+
+  drawRoadSegment(graphics: GraphicsLike, cells: Point[], index: number): void {
+    const config = gameConfig.scene.debug;
+    const start = cells[index]!;
+    const next = cells[index + 1];
+
+    graphics.lineStyle(config.strokeWidth, config.roadColor);
+
+    if (!next) {
+      return;
+    }
+
+    this.strokeSegment(graphics, start, next);
+  }
+
+  drawPolyline(graphics: GraphicsLike, cells: Point[], from: number): void {
+    cells.slice(from).forEach((cell, index) => {
+      const next = cells[from + index + 1];
+
+      if (next) {
+        this.strokeSegment(graphics, cell, next);
+      }
+    });
+  }
+
+  strokeSegment(graphics: GraphicsLike, from: Point, to: Point): void {
+    const start = this.map.cellToPixels(from.getX(), from.getY());
+    const end = this.map.cellToPixels(to.getX(), to.getY());
+
+    graphics.beginPath();
+    graphics.moveTo(start.getX(), start.getY());
+    graphics.lineTo(end.getX(), end.getY());
+    graphics.strokePath();
+  }
+
+  clearPath(): void {
+    if (!this.pathGraphics) {
+      return;
+    }
+
+    this.pathGraphics.destroy();
+    this.pathGraphics = null;
   }
 
   updateBuilding(building: Building): void {
@@ -423,6 +520,12 @@ interface PixelRect {
 
 function buildingLabel(building: Building): string {
   return `${building.getType()} ${building.getHp()}/${building.getMaxHp()}`;
+}
+
+function buildingColor(building: Building): number {
+  const config = gameConfig.scene.buildings;
+
+  return building.getType() === "road" ? config.roadColor : config.defaultColor;
 }
 
 function unitColor(unit: Unit): number {

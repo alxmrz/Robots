@@ -15,6 +15,7 @@ test("новая клетка свободна и стоит из конфига
   expect(tile.getX()).toBe(3);
   expect(tile.getY()).toBe(4);
   expect(tile.isOccupied()).toBe(false);
+  expect(tile.isPassable()).toBe(true);
   expect(tile.getCost()).toBe(gameConfig.world.defaultTileCost);
   expect(tile.getDeposit()).toBeNull();
   expect(tile.hasDeposit()).toBe(false);
@@ -26,6 +27,49 @@ test("occupy делает клетку занятой", function () {
   tile.occupy();
 
   expect(tile.isOccupied()).toBe(true);
+});
+
+test("новая клетка проходима", function () {
+  const tile = new Tile(0, 0);
+
+  expect(tile.isPassable()).toBe(true);
+  expect(tile.getSpeedMultiplier()).toBe(1);
+});
+
+test("occupy делает клетку непроходимой", function () {
+  const tile = new Tile(0, 0);
+
+  tile.occupy();
+
+  expect(tile.isPassable()).toBe(false);
+
+  tile.setPassable(true);
+
+  expect(tile.isPassable()).toBe(true);
+});
+
+test("setPassable не снимает занятость", function () {
+  const tile = new Tile(0, 0);
+
+  tile.occupy();
+  tile.setPassable(true);
+
+  expect(tile.isOccupied()).toBe(true);
+  expect(tile.isPassable()).toBe(true);
+});
+
+test("setSpeedMultiplier меняет множитель скорости", function () {
+  const tile = new Tile(0, 0);
+
+  tile.setSpeedMultiplier(gameConfig.world.roadSpeedMultiplier);
+
+  expect(tile.getSpeedMultiplier()).toBe(gameConfig.world.roadSpeedMultiplier);
+});
+
+test("множитель скорости по умолчанию 1", function () {
+  const tile = new Tile(4, 5);
+
+  expect(tile.getSpeedMultiplier()).toBe(1);
 });
 
 test("повторный occupy идемпотентен", function () {

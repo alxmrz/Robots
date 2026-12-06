@@ -5,7 +5,7 @@ import type Tile from "@app/world/Tile";
 
 export interface PathMap {
   isInBounds(x: number, y: number): boolean;
-  isFree(x: number, y: number): boolean;
+  isPassable(x: number, y: number): boolean;
   getTile(x: number, y: number): Tile | null;
 }
 
@@ -156,7 +156,7 @@ export default class PathFinder {
       return false;
     }
 
-    return this.map.isFree(point.getX(), point.getY());
+    return this.map.isPassable(point.getX(), point.getY());
   }
 
   neighbors(point: Point): Point[] {

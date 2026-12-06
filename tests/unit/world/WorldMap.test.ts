@@ -2,6 +2,8 @@ import WorldMap from "@app/world/WorldMap";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import Tile from "@app/world/Tile";
+import Building from "@app/buildings/Building";
+import { createDefinition } from "@app/buildings/BuildingDefinition";
 import gameConfig from "@app/config/gameConfig";
 import { makeBuilding } from "../../helpers/buildings";
 
@@ -85,6 +87,65 @@ test("occupy за границей", function () {
 
   expect(map.occupy(100, 0)).toBe(false);
   expect(tileAt(map, 0, 0).isOccupied()).toBe(false);
+});
+
+test("isPassable на дороге", function () {
+  const map = makeMap();
+  const road = makeBuilding("road", 7, 7);
+  map.addBuilding(road);
+  map.applyBuildingPassage(road);
+
+  expect(map.isFree(7, 7)).toBe(false);
+  expect(map.isPassable(7, 7)).toBe(true);
+  expect(map.isPassable(100, 0)).toBe(false);
+});
+
+test("applyBuildingPassage только для дороги", function () {
+  const map = makeMap();
+  const warehouse = makeBuilding("warehouse", 20, 20);
+  map.addBuilding(warehouse);
+
+  map.applyBuildingPassage(warehouse);
+
+  expect(map.isPassable(20, 20)).toBe(false);
+});
+
+test("дорога ставит стоимость и множитель", function () {
+  const map = makeMap();
+  const road = makeBuilding("road", 12, 12);
+  map.addBuilding(road);
+
+  map.applyBuildingPassage(road);
+
+  const tile = tileAt(map, 12, 12);
+  expect(tile.isPassable()).toBe(true);
+  expect(tile.getCost()).toBe(gameConfig.world.roadTileCost);
+  expect(tile.getSpeedMultiplier()).toBe(gameConfig.world.roadSpeedMultiplier);
+  expect(map.getTravelMultiplier(12, 12)).toBe(gameConfig.world.roadSpeedMultiplier);
+  expect(map.getTravelMultiplier(0, 0)).toBe(1);
+  expect(map.getTravelMultiplier(100, 100)).toBe(1);
+});
+
+test("applyBuildingPassage игнорирует клетки за границей", function () {
+  const map = makeMap();
+  const definition = createDefinition({
+    type: "road",
+    width: 2,
+    height: 2,
+    maxHp: 100,
+    cost: { stone: 1 },
+    buildSeconds: 3,
+    consumption: 0,
+    priority: 4,
+    requiresDeposit: false,
+    isEnergySource: false,
+    passable: true,
+  });
+  const road = new Building(definition, 99, 99, "planned");
+
+  expect(() => map.applyBuildingPassage(road)).not.toThrow();
+  expect(map.isPassable(99, 99)).toBe(true);
+  expect(map.isPassable(100, 100)).toBe(false);
 });
 
 test("cellToPixels — центр клетки", function () {

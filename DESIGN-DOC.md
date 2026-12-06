@@ -253,19 +253,22 @@
   заявки на перевозку, выдача задач строителям, стройка/ремонт, добыча, оркестрация логистики).
 - `src/buildings/` — `BuildingType.ts`, `BuildingDefinition.ts`, `BuildingRegistry.ts`,
   `Building.ts`, `BuildingPlacement.ts`, `MineProduction.ts` (добыча в локальный буфер).
-- `src/construction/` — `ConstructionTask.ts`, `ConstructionQueue.ts`, `DebugDirector.ts`.
+- `src/construction/` — `ConstructionTask.ts`, `ConstructionQueue.ts`, `DebugDirector.ts`,
+  `RoadPlanner.ts` (подъезд от сети к новой площадке).
 - `src/units/` — `Unit.ts`, `Builder.ts`, `Truck.ts` (рейс с резервированием груза).
 - `src/logistics/` — `RequestQueue.ts` (заявки, резерв, приоритет), `Dispatcher.ts`
   (выдача рейсов, выбор источника/приёмника, переходы грузовиков).
 - `src/economy/` — `ResourceType.ts`, `ResourceStore.ts`, `WarehouseNetwork.ts`.
-- `src/world/` — `Tile.ts` (клетка, занятость, здание), `WorldMap.ts` (сетка 100 × 100,
-  границы, занятость, месторождения, стартовая зона, здания), `Deposit.ts` (запас и добыча),
+- `src/world/` — `Tile.ts` (клетка, занятость, проходимость, стоимость и множитель скорости),
+  `WorldMap.ts` (сетка 100 × 100, границы, занятость, проходимость, месторождения,
+  стартовая зона, здания, `applyBuildingPassage`), `Deposit.ts` (запас и добыча),
   `MapGenerator.ts` (seeded-генерация карты).
-- `src/pathfinding/PathFinder.ts` — A* по четырём соседям со стоимостью клетки.
+- `src/pathfinding/PathFinder.ts` — A* по четырём соседям со стоимостью клетки
+  и проходимостью (`isPassable`).
 - `src/libs/PriorityQueue.ts` — бинарная куча `PriorityQueue<T>` со стабильным порядком для A*.
 - `src/scene/` — `Level.ts` (оркестратор сцены, составной выбор, тик `GameWorld`),
-  `SceneRenderer.ts` (сетка, месторождения, здания, юниты), `CameraController.ts`
-  (bounds и зум), `depositVisual.ts`.
+  `SceneRenderer.ts` (сетка, месторождения, здания, юниты, отладочный слой пути),
+  `CameraController.ts` (bounds и зум), `depositVisual.ts`.
 - `src/components/` — Vue-обёртка (`App.vue` → `layouts/Main.vue` → `Game.vue`) с
   карточкой объекта (месторождение, здание или юнит) и индикатором паузы/скорости.
 - Тесты — Jest (`tests/unit`, `tests/integration`), только `.test.ts`, покрытие 100 %
@@ -304,17 +307,18 @@ Phaser.Scene.update(delta)
 | Подсистема | Ответственность | Ключевые взаимодействия | Инварианты |
 | --- | --- | --- | --- |
 | `GameWorld` | Оркестратор: стартовая сцена, выдача задач, стройка, добыча, логистика | Вызывает директор, очередь, строителей, рудники, диспетчер; отдаёт снимки сцене | Порядок `update` фиксирован (15.1) |
-| `WorldMap` / `Tile` | Сетка 100 × 100, занятость, месторождения, стартовая зона | `BuildingPlacement`, `PathFinder`, `Deposit` | Клетка здания занята и непроходима; месторождение не застраивается |
-| `PathFinder` | A* по четырём соседям со стоимостью клетки | `Dispatcher` строит пути грузовикам, `GameWorld` — строителям | Путь строится только между проходимыми клетками |
+| `WorldMap` / `Tile` | Сетка 100 × 100, занятость, проходимость, месторождения, стартовая зона | `BuildingPlacement`, `PathFinder`, `Deposit`, `Unit` | Клетка здания занята; непроходима, если здание не объявлено в `buildings.passable` (дорога проходима, остальные — нет); месторождение не застраивается |
+| `PathFinder` | A* по четырём соседям со стоимостью клетки | `Dispatcher` строит пути грузовикам, `GameWorld` — строителям | Путь строится только между проходимыми клетками (`isPassable`), занятость не проверяется |
 | `ConstructionQueue` | Порядок задач: стройка раньше ремонта, приоритет, FIFO | `GameWorld.dispatchTasks`, `DebugDirector` | Задача покидает очередь при выдаче и возвращается при ошибке пути |
+| `RoadPlanner` | Подъезд к новой площадке: BFS от ближайшей дороги/здания до свободных клеток цели | `DebugDirector.place`, `GameWorld.planRoadTo`, `WorldMap`, `ConstructionQueue` | Путь — кратчайшая цепочка свободных клеток; для дороги и без пути — no-op; дублей нет |
 | `ConstructionTask` | Смета, доставленное, прогресс, ремонт | `GameWorld`, `Builder`, `Dispatcher` | `isReady` = доставлено не меньше сметы по каждому типу |
-| `Builder` / `Unit` | Позиция в пикселях и клетке, HP, путь, занятость | `GameWorld`, `SceneRenderer` | `isBusy` = есть задача или не `idle` |
-| `Truck` | Рейс: состояния, груз, таймеры погрузки/выгрузки | `Dispatcher`, `GameWorld.settleDelivery`, `SceneRenderer` | Работа берётся только из `idle`; груз не больше ёмкости |
+| `Builder` / `Unit` | Позиция в пикселях и клетке, HP, путь, занятость, скорость по клетке | `GameWorld`, `SceneRenderer`, `WorldMap.getTravelMultiplier` | `isBusy` = есть задача или не `idle`; шаг тика = базовая скорость × множитель клетки под юнитом (`Tile.getSpeedMultiplier`, на дороге ×3) |
+| `Truck` | Рейс: состояния, груз, таймеры погрузки/выгрузки, скорость по клетке | `Dispatcher`, `GameWorld.settleDelivery`, `SceneRenderer` | Работа берётся только из `idle`; груз не больше ёмкости; скорость — то же правило клетки, что у `Unit` |
 | `RequestQueue` | Заявки на ресурс: приоритет, FIFO, резерв, доставка | `Dispatcher`, `GameWorld.syncRequests` | Остаток = `amount − delivered − reserved`; дублей нет |
 | `Dispatcher` | Раздача рейсов: спрос, затем предложение; выбор источника и приёмника | `LogisticsWorld`, `RequestQueue`, `PathFinder`, `Truck` | Резерв по источнику не даёт двум грузовикам взять один ресурс |
 | `MineProduction` | Добыча по интервалу из `Deposit` в локальный буфер | `GameWorld.syncMines`, `Dispatcher`, `Deposit` | Добыча стоит, если рудник не `active`, месторождение пусто или буфер полон |
 | `WarehouseNetwork` / `ResourceStore` | Отдельный запас на каждый склад, ёмкость 1000 | `GameWorld`, `Dispatcher` | Остатки складов не смешиваются; сверх ёмкости не принимается |
-| `SceneRenderer` | Отрисовка сетки, месторождений, зданий, юнитов, подписей, выбора | `Level`, `WorldMap`, `GameWorld` | Рендер не меняет домен, читает только геттеры |
+| `SceneRenderer` | Отрисовка сетки, месторождений, зданий (дорога — своим цветом), юнитов, подписей, выбора, отладочного пути | `Level`, `WorldMap`, `GameWorld.getLastPath` | Рендер не меняет домен, читает только геттеры; путь — один объект `graphics`, участки по дороге — вторым цветом |
 | `Level` | Phaser-адаптер: ввод, камера, тик, уведомления Vue | `GameWorld`, `SceneRenderer`, `CameraController` | Вход в домен — только `GameWorld.update` и геттеры |
 
 #### 15.3. Точки отладки
@@ -331,6 +335,13 @@ Phaser.Scene.update(delta)
 - Задача не стартует — `GameWorld.syncRequests` (заявки не созданы),
   `GameWorld.dispatchTasks` (`nextReady` пропускает неготовые), `ConstructionTask.isReady`.
 - Сцена не обновляется — `Level.advanceWorld`, `SceneRenderer.refresh`.
+- Появились ли задачи на дорогу — `DebugDirector.place` (вызов `RoadPlanner.plan`),
+  `RoadPlanner.findRoadCells` (пустой путь = нет свободного подъезда),
+  `ConstructionQueue.list` (дороги с приоритетом 4).
+- Дорога не работает — `WorldMap.applyBuildingPassage` (вызывается только в
+  `GameWorld.completeTask`), `Tile.isPassable`, `Tile.getSpeedMultiplier`.
+- Отладочный путь не рисуется — `GameWorld.recordPath` (вызывается из
+  `dispatchPath` и `Dispatcher`), `GameWorld.getLastPath`, `SceneRenderer.refreshPath`.
 
 
 ## 16. Открытые вопросы

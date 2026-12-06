@@ -22,6 +22,7 @@ export interface UnitInfo {
 export interface UnitMap {
   cellToPixels(x: number, y: number): Point;
   pixelsToCell(x: number, y: number): Point;
+  getTravelMultiplier(x: number, y: number): number;
 }
 
 export default class Unit {
@@ -130,7 +131,14 @@ export default class Unit {
   }
 
   distanceFor(elapsedMs: number): number {
-    return (gameConfig.units.speedPxPerSecond * elapsedMs) / MS_PER_SECOND;
+    return (
+      ((gameConfig.units.speedPxPerSecond * elapsedMs) / MS_PER_SECOND) *
+      this.currentTravelMultiplier()
+    );
+  }
+
+  currentTravelMultiplier(): number {
+    return this.map.getTravelMultiplier(this.cell.getX(), this.cell.getY());
   }
 
   stepToward(target: Point, remaining: number): number {
