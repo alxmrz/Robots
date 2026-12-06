@@ -1,6 +1,8 @@
 {
   "instructions": [
     "./.agents/rules/alxmrz_kit_general_rules.md",
-    "./.agents/rules/project_rules.md"
+    "./.agents/rules/project_rules.md",
+    "./.agents/rules/alxmrz_kit_testing_rules.md",
+    "./.agents/rules/alxmrz_kit_typescript_rules.md"
   ]
 }

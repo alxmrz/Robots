@@ -1,6 +1,6 @@
-name: mvp
+name: alxmrz_spec_schema
 version: 1
-description: Default OpenSpec workflow - proposal → specs → design → tasks
+description: Owner-facing workflow - proposal → specs → design → tasks
 artifacts:
   - id: proposal
     generates: proposal.md
@@ -18,11 +18,11 @@ artifacts:
       - **Why**: 2-3 sentences on the problem or opportunity. What problem does this solve? Why now?
       - **What Changes**: a table `| # | Правило | Было → Стало |` (or the project's
         language equivalent) enumerating every business rule as П1…Пn. One row = one
-        observable domain behavior. Do not describe code edits; describe what the game
-        will do differently. This table is the single source of rule numbering for
+        observable domain behavior. Do not describe code edits; describe what the
+        system will do differently. This table is the single source of rule numbering for
         specs (Requirements) and tasks (slices).
       - **Процессы**: 3-5 processes, each as a short step chain, showing how the rules
-        compose into gameplay. Owner-facing, no class names.
+        compose into the system's behavior. Owner-facing, no class names.
       - **Ломается**: what stops working as before (breaking), or "Ничего".
       - **Вне рамок**: explicitly out of scope, with the stage that will cover it.
       - **Capabilities**: identify which specs will be created or modified.
@@ -184,8 +184,8 @@ artifacts:
       OWNER-FACING FORM: the owner never reads every scenario. They scan
       requirement headers as the table of rules. So:
       - Phrase each `### Requirement:` title as one domain rule in the project's
-        language, not a module or method name ("Стройка ждёт доставки сметы", not
-        "Construction delivery"). A header alone must say what changes.
+        language, not a module or method name ("Заказ уходит в работу только после оплаты", not
+        "Order workflow"). A header alone must say what changes.
       - Keep each requirement to exactly one behavior; move every example, edge
         case and combination into scenarios. Split a requirement that covers two
         behaviors.
@@ -295,13 +295,13 @@ artifacts:
       ## 1. Setup
 
       - [ ] 1.1 Create new module structure and verify expected files are present
-      - [ ] 1.2 Add dependencies to package.json and verify package installation succeeds
+      - [ ] 1.2 Add dependencies to the dependency manifest and verify installation succeeds
 
       ## 2. Core Implementation
 
       - [ ] 2.1 Implement data export function and verify the export test passes
       - [ ] 2.2 Add CSV formatting utilities and verify unit tests cover quoting and delimiters
-      - [ ] 2.3 Document the export API in docs/export.md and verify the documented command runs as written
+      - [ ] 2.3 Document the export API in the project's docs and verify the documented command runs as written
       ```
 
       When applicable, append workflow follow-up as plain bullets, for example:
@@ -315,14 +315,14 @@ artifacts:
       Reference specs for what needs to be built, design for how to build it.
 
       SLICING (owner-facing form): slice VERTICALLY, not by layers. Each group is a
-      working increment: after it, the game runs, `npm run tests` is green, and new
-      behavior is visible. Never "all classes first, integration last" — that hides
+      working increment: after it, the project builds and runs, the project's test
+      command is green, and new behavior is visible. Never "all classes first, integration last" — that hides
       the risk in one unreviewable diff.
-      - Group 1 is a thin end-to-end thread of the new behavior (one resource, one
-        route, one building) even if temporarily simplified; later groups add rules
+      - Group 1 is a thin end-to-end thread of the new behavior (one endpoint, one
+        screen, one module) even if temporarily simplified; later groups add rules
         from the proposal (П2, П3, …).
       - Every group starts with a plain bullet `- Демо: <one sentence the owner can
-        see in the game>` and ends with `- Проверка: <command>`.
+        see in the project>` and ends with `- Проверка: <command>`.
       - Name the proposal rule each group closes (e.g. `Закрывает: П4`).
       - Keep a group to ~8 checkboxes; if it needs more, split it.
       - Tests live in the group that implements the rule; there is no final
