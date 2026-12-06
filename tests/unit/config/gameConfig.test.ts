@@ -104,12 +104,19 @@ test("время погрузки/выгрузки и буфер рудника"
   expect(gameConfig.production.mine.bufferCapacity).toBe(50);
 });
 
+test("ёмкость буфера завода", function () {
+  expect(gameConfig.production.factory.bufferCapacity).toBe(50);
+  expect(gameConfig.production.converter.bufferCapacity).toBe(50);
+});
+
 test("флаги зданий и директор", function () {
   expect(gameConfig.buildings.requiresDeposit).toEqual(["mine"]);
   expect(gameConfig.buildings.energySources).toEqual(["hq", "powerPlant"]);
   expect(gameConfig.buildings.passable).toEqual(["road"]);
   expect(gameConfig.director.intervalMs).toBe(5000);
-  expect(gameConfig.director.buildings).toEqual(["mine", "warehouse"]);
+  expect(gameConfig.director.buildings).toEqual(["mine", "warehouse", "factory", "converter"]);
+  expect(gameConfig.director.mining).toEqual(["iron_ore", "copper_ore", "uranium_ore"]);
+  expect(gameConfig.director.program.factory).toEqual(["steel", "wire", "builder", "truck"]);
   expect(typeof gameConfig.scene.buildings.defaultColor).toBe("number");
   expect(typeof gameConfig.scene.buildings.strokeWidth).toBe("number");
   expect(typeof gameConfig.scene.units.radius).toBe("number");

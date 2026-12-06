@@ -9,6 +9,8 @@ import Point from "@app/core/Point";
 import Truck from "@app/units/Truck";
 import ConstructionTask from "@app/construction/ConstructionTask";
 import MineProduction from "@app/buildings/MineProduction";
+import FactoryProduction from "@app/production/FactoryProduction";
+import FactoryProgram from "@app/production/FactoryProgram";
 import Deposit from "@app/world/Deposit";
 import { definition, makeBuilding } from "../../helpers/buildings";
 import type Building from "@app/buildings/Building";
@@ -74,7 +76,7 @@ function makeSetup(stock = 100, amount = 10): Setup {
   setup.world = {
     getPathFinder: () => pathFinder,
     getWarehouses: () => network,
-    getMines: () => [],
+    getSupplies: () => [],
     findApproach: (building: Building) => approachFor(map, building),
     recordPath: () => undefined,
     settleDelivery: (truck: Truck) => {
@@ -233,7 +235,7 @@ function makeSupplySetup(stock = 10, capacity = 50): SupplySetup {
   setup.world = {
     getPathFinder: () => pathFinder,
     getWarehouses: () => network,
-    getMines: () => [mine],
+    getSupplies: () => [mine],
     findApproach: (building: Building) => approachFor(map, building),
     recordPath: () => undefined,
     settleDelivery: (truck: Truck) => {
@@ -435,4 +437,92 @@ test("за рейс уезжает не больше ёмкости, остат�
 
   expect(truck.getJob()!.amount).toBe(capacity);
   expect(setup.requests.next()!.getRemaining()).toBe(10);
+});
+
+function makeProducerSetup(stock = 10, capacity = 50): SupplySetup {
+  const map = new WorldMap();
+  const network = new WarehouseNetwork();
+  const receiver = makeBuilding("warehouse", 10, 10);
+  map.addBuilding(receiver);
+  network.addWarehouse(receiver, new ResourceStore(1000));
+
+  const factoryBuilding = makeBuilding("factory", 20, 20, "active");
+  map.addBuilding(factoryBuilding);
+  const factory = new FactoryProduction(factoryBuilding, {
+    hasInputs: () => true,
+    takeInputs: () => true,
+    canSpawnUnit: () => true,
+    spawnCellFor: () => null,
+    spawnUnit: () => undefined,
+  }, new FactoryProgram(), capacity);
+  factory.getBuffer().add("steel", stock);
+
+  const requests = new RequestQueue();
+  const pathFinder = new PathFinder(map);
+  const setup = {
+    map,
+    network,
+    requests,
+    mine: factory,
+    deliveries: 0,
+  } as unknown as SupplySetup;
+
+  setup.world = {
+    getPathFinder: () => pathFinder,
+    getWarehouses: () => network,
+    getSupplies: () => [factory],
+    findApproach: (building: Building) => approachFor(map, building),
+    recordPath: () => undefined,
+    settleDelivery: (truck: Truck) => {
+      const cargo = truck.getCargo();
+
+      if (!cargo) {
+        return false;
+      }
+
+      setup.deliveries += 1;
+
+      return network.getStore(receiver)!.add(cargo.type, cargo.amount);
+    },
+  };
+  setup.dispatcher = new Dispatcher(requests, network);
+
+  return setup;
+}
+
+test("предложение из буфера завода", function () {
+  const setup = makeProducerSetup();
+  const requester = makeBuilding("factory", 40, 40, "planned");
+  setup.map.addBuilding(requester);
+  const task = ConstructionTask.forBuild(definition("factory"), requester);
+  setup.requests.ensure(task, "steel", 5, 5);
+
+  const truck = makeTruck(setup, 15, 15);
+  setup.dispatcher.update(setup.world, [truck]);
+
+  expect(truck.getJob()).not.toBeNull();
+  expect(truck.getJob()!.type).toBe("steel");
+  expect(truck.getJob()!.target).toBe(requester);
+});
+
+test("заявок нет — выход завода на склад", function () {
+  const setup = makeProducerSetup();
+  const truck = makeTruck(setup, 15, 15);
+
+  setup.dispatcher.update(setup.world, [truck]);
+
+  expect(truck.getJob()).not.toBeNull();
+  expect(truck.getJob()!.request).toBeNull();
+  expect(truck.getJob()!.source).toBe(setup.mine.getBuilding());
+});
+
+test("буфер завода полон — не выдано", function () {
+  const setup = makeProducerSetup(0, 50);
+  setup.mine.getBuffer().add("steel", 50);
+  setup.network.getStore(setup.network.getWarehouses()[0]!)!.add("stone", 1000);
+
+  const truck = makeTruck(setup, 15, 15);
+  setup.dispatcher.update(setup.world, [truck]);
+
+  expect(truck.getJob()).toBeNull();
 });

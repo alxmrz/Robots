@@ -1,5 +1,5 @@
 import ResourceStore from "@app/economy/ResourceStore";
-import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
+import type { ResourceStoreInfo, ResourceStoreSnapshot } from "@app/economy/ResourceStore";
 import type { ResourceType } from "@app/economy/ResourceType";
 import type Building from "@app/buildings/Building";
 
@@ -51,6 +51,12 @@ export default class WarehouseNetwork {
     return this.getStores().reduce(
       (total, store) => total + store.getAmount(resourceType),
       0
+    );
+  }
+
+  canTake(inputs: ResourceStoreSnapshot): boolean {
+    return (Object.entries(inputs) as [ResourceType, number][]).every(
+      ([type, amount]) => this.getTotal(type) >= amount
     );
   }
 }

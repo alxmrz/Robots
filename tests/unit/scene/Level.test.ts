@@ -6,6 +6,7 @@ import type { CameraLike, MockedFactories, TextStub } from "../../helpers/scene"
 import type { DepositShape } from "@app/scene/SceneRenderer";
 import type SceneRenderer from "@app/scene/SceneRenderer";
 import type { SelectedInfo } from "@app/scene/Level";
+import Point from "@app/core/Point";
 
 interface Chainable {
   setOrigin: jest.Mock;
@@ -193,7 +194,7 @@ test("клик по зданию выбирает его", function () {
   expect(info.building.type).toBe("hq");
   expect(info.building.state).toBe("active");
   expect(info.building.hp).toBe(info.building.maxHp);
-  expect(handler).toHaveBeenLastCalledWith({ kind: "building", building: info.building });
+  expect(handler).toHaveBeenLastCalledWith({ kind: "building", building: info.building, production: null });
 });
 
 test("клик по зданию после месторождения переключает выбор", function () {
@@ -607,4 +608,40 @@ test("подсветка без рендерера не падает", function 
   level.selection = null;
 
   expect(() => level.highlightSelection(null)).not.toThrow();
+});
+
+test("карточка завода с производством", function () {
+  const level = createLevel();
+  level.create();
+  const factory = level.requireWorld().addActiveBuilding("factory", new Point(20, 20));
+  level.requireWorld().syncProduction();
+  level.requireWorld().addProductionOrder(factory, "steel");
+
+  level.handlePointerDown(buildingCenterOf(level, "factory"));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
+  expect(info.kind).toBe("building");
+  expect(info.production).not.toBeNull();
+  expect(info.production!.queue).toEqual(["сталь"]);
+});
+
+test("склад без производства", function () {
+  const level = createLevel();
+  level.create();
+
+  level.handlePointerDown(buildingCenterOf(level, "warehouse"));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
+  expect(info.production).toBeNull();
+});
+
+test("рудник без производства", function () {
+  const level = createLevel();
+  level.create();
+  level.requireWorld().addActiveBuilding("mine", new Point(40, 40));
+
+  level.handlePointerDown(buildingCenterOf(level, "mine"));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
+  expect(info.production).toBeNull();
 });

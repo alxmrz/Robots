@@ -146,6 +146,12 @@ export interface GameConfig {
       seconds: number;
       bufferCapacity: number;
     };
+    factory: {
+      bufferCapacity: number;
+    };
+    converter: {
+      bufferCapacity: number;
+    };
     recipes: Partial<Record<ResourceType, Recipe>>;
   };
   planner: {
@@ -154,6 +160,10 @@ export interface GameConfig {
   director: {
     intervalMs: number;
     buildings: string[];
+    mining: string[];
+    program: {
+      factory: string[];
+    };
   };
   clock: {
     defaultSpeed: number;
@@ -342,6 +352,12 @@ const gameConfig: GameConfig = {
       seconds: 1,
       bufferCapacity: 50,
     },
+    factory: {
+      bufferCapacity: 50,
+    },
+    converter: {
+      bufferCapacity: 50,
+    },
     recipes: {
       steel: { inputs: { iron_ore: 2 }, output: { steel: 1 }, seconds: 4 },
       wire: { inputs: { copper_ore: 2 }, output: { wire: 1 }, seconds: 3 },
@@ -353,7 +369,11 @@ const gameConfig: GameConfig = {
   },
   director: {
     intervalMs: 5000,
-    buildings: ["mine", "warehouse"],
+    buildings: ["mine", "warehouse", "factory", "converter"],
+    mining: ["iron_ore", "copper_ore", "uranium_ore"],
+    program: {
+      factory: ["steel", "wire", "builder", "truck"],
+    },
   },
   clock: {
     defaultSpeed: 1,

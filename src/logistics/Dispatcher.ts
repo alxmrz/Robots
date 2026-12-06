@@ -1,7 +1,6 @@
 import type Point from "@app/core/Point";
 import type PathFinder from "@app/pathfinding/PathFinder";
 import type Building from "@app/buildings/Building";
-import type MineProduction from "@app/buildings/MineProduction";
 import type { ResourceType } from "@app/economy/ResourceType";
 import type ResourceStore from "@app/economy/ResourceStore";
 import type WarehouseNetwork from "@app/economy/WarehouseNetwork";
@@ -10,10 +9,21 @@ import type { LogisticsRequest } from "@app/logistics/RequestQueue";
 import type Truck from "@app/units/Truck";
 import type { TruckCargo, TruckJob, TruckState } from "@app/units/Truck";
 
+/**
+ * Буфер, который отдаёт ресурсы логистике: рудник, завод или преобразователь.
+ *
+ * У рудника один тип ресурса, у производителя — все, что реально лежат в буфере.
+ */
+export interface SupplySource {
+  getBuilding(): Building;
+  getBuffer(): ResourceStore;
+  getSupplyTypes(): ResourceType[];
+}
+
 export interface LogisticsWorld {
   getPathFinder(): PathFinder;
   getWarehouses(): WarehouseNetwork;
-  getMines(): MineProduction[];
+  getSupplies(): SupplySource[];
   findApproach(building: Building): Point | null;
   settleDelivery(truck: Truck): boolean;
   recordPath(path: Point[]): void;
@@ -47,7 +57,7 @@ type ReservedByType = Map<ResourceType, number>;
  * Диспетчер знает только узкий контракт `LogisticsWorld`, поэтому не зависит
  * от `core/GameWorld` и тестируется на стабе. Резерв держится по источнику,
  * чтобы две заявки не утащили один и тот же ресурс. Сначала раздаётся спрос
- * (заявки со склада), затем предложение (буфер рудника).
+ * (заявки со склада), затем предложение (буферы рудников и производителей).
  */
 export default class Dispatcher {
   private requests: RequestQueue;
@@ -155,8 +165,8 @@ export default class Dispatcher {
   }
 
   nextSupply(world: LogisticsWorld, capacity: number): SupplyPlan | null {
-    for (const mine of world.getMines()) {
-      const plan = this.planSupply(mine, world, capacity);
+    for (const source of world.getSupplies()) {
+      const plan = this.planSupply(source, world, capacity);
 
       if (plan) {
         return plan;
@@ -166,9 +176,30 @@ export default class Dispatcher {
     return null;
   }
 
-  planSupply(mine: MineProduction, world: LogisticsWorld, capacity: number): SupplyPlan | null {
-    const source = { building: mine.getBuilding(), store: mine.getBuffer() };
-    const type = mine.getResourceType();
+  planSupply(
+    supply: SupplySource,
+    world: LogisticsWorld,
+    capacity: number
+  ): SupplyPlan | null {
+    const source = { building: supply.getBuilding(), store: supply.getBuffer() };
+
+    for (const type of supply.getSupplyTypes()) {
+      const plan = this.planSupplyType(source, type, world, capacity);
+
+      if (plan) {
+        return plan;
+      }
+    }
+
+    return null;
+  }
+
+  planSupplyType(
+    source: SourceCandidate,
+    type: ResourceType,
+    world: LogisticsWorld,
+    capacity: number
+  ): SupplyPlan | null {
     const available = this.available(source, type);
 
     return available > 0 ? this.supplyFrom(source, type, available, capacity, world) : null;

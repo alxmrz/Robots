@@ -250,15 +250,23 @@
   `BuildingVisual`, `UnitVisual`.
 - `src/core/` — `GameClock.ts` (пауза и скорость), `Random.ts` (seeded RNG),
   `Point.ts` (пара координат с `equals`), `GameWorld.ts` (стартовая расстановка,
-  заявки на перевозку, выдача задач строителям, стройка/ремонт, добыча, оркестрация логистики).
+  заявки на перевозку, выдача задач строителям, стройка/ремонт, добыча, производство,
+  оркестрация логистики, спавн юнитов).
 - `src/buildings/` — `BuildingType.ts`, `BuildingDefinition.ts`, `BuildingRegistry.ts`,
   `Building.ts`, `BuildingPlacement.ts`, `MineProduction.ts` (добыча в локальный буфер).
-- `src/construction/` — `ConstructionTask.ts`, `ConstructionQueue.ts`, `DebugDirector.ts`,
-  `RoadPlanner.ts` (подъезд от сети к новой площадке).
+- `src/construction/` — `ConstructionTask.ts`, `ConstructionQueue.ts`, `DebugDirector.ts`
+  (демо-стройка и программа завода), `RoadPlanner.ts` (подъезд от сети к новой площадке).
 - `src/units/` — `Unit.ts`, `Builder.ts`, `Truck.ts` (рейс с резервированием груза).
 - `src/logistics/` — `RequestQueue.ts` (заявки, резерв, приоритет), `Dispatcher.ts`
-  (выдача рейсов, выбор источника/приёмника, переходы грузовиков).
-- `src/economy/` — `ResourceType.ts`, `ResourceStore.ts`, `WarehouseNetwork.ts`.
+  (выдача рейсов, выбор источника/приёмника, переходы грузовиков; источники предложения —
+  `SupplySource` из буферов рудников и производителей).
+- `src/economy/` — `ResourceType.ts`, `ResourceStore.ts`, `WarehouseNetwork.ts`,
+  `StorePicker.ts` (план списания сметы по сети складов и его применение).
+- `src/production/` — производство: `ProductionOrder.ts` (заказ, ключи, снимок
+  `ProductionInfo`), `OrderCatalog.ts` (числа заказа из конфига), `FactoryProgram.ts`
+  (FIFO заказов), `Producer.ts` (общий цикл: входы на старте, прогресс, выход в буфер),
+  `FactoryProduction.ts` (завод по программе), `ConverterProduction.ts` (непрерывный цикл
+  топлива), `ProductionManager.ts` (производители по активным зданиям и список источников).
 - `src/world/` — `Tile.ts` (клетка, занятость, проходимость, стоимость и множитель скорости),
   `WorldMap.ts` (сетка 100 × 100, границы, занятость, проходимость, месторождения,
   стартовая зона, здания, `applyBuildingPassage`), `Deposit.ts` (запас и добыча),
@@ -294,7 +302,8 @@ Phaser.Scene.update(delta)
                  │    ├─ dispatchTasks()                 // свободный строитель ← nextReady
                  │    ├─ tickBuilders(elapsed)           // движение и прогресс
                  │    ├─ syncMines()                     // находим активные рудники
-                 │    └─ tickMines(elapsed)              // добыча в локальный буфер
+                 │    ├─ tickMines(elapsed)              // добыча в локальный буфер
+                 │    └─ tickProduction(elapsed)         // синхронизация и циклы производства
                  ├─ SceneRenderer.refresh(world)
                  └─ notifyStore()
 ```
@@ -306,7 +315,7 @@ Phaser.Scene.update(delta)
 
 | Подсистема | Ответственность | Ключевые взаимодействия | Инварианты |
 | --- | --- | --- | --- |
-| `GameWorld` | Оркестратор: стартовая сцена, выдача задач, стройка, добыча, логистика | Вызывает директор, очередь, строителей, рудники, диспетчер; отдаёт снимки сцене | Порядок `update` фиксирован (15.1) |
+| `GameWorld` | Оркестратор: стартовая сцена, выдача задач, стройка, добыча, производство, логистика, спавн юнитов | Вызывает директор, очередь, строителей, рудники, производителей, диспетчер; отдаёт снимки сцене | Порядок `update` фиксирован (15.1); входы производства списываются со склада, выход — в буфер производителя |
 | `WorldMap` / `Tile` | Сетка 100 × 100, занятость, проходимость, месторождения, стартовая зона | `BuildingPlacement`, `PathFinder`, `Deposit`, `Unit` | Клетка здания занята; непроходима, если здание не объявлено в `buildings.passable` (дорога проходима, остальные — нет); месторождение не застраивается |
 | `PathFinder` | A* по четырём соседям со стоимостью клетки | `Dispatcher` строит пути грузовикам, `GameWorld` — строителям | Путь строится только между проходимыми клетками (`isPassable`), занятость не проверяется |
 | `ConstructionQueue` | Порядок задач: стройка раньше ремонта, приоритет, FIFO | `GameWorld.dispatchTasks`, `DebugDirector` | Задача покидает очередь при выдаче и возвращается при ошибке пути |
@@ -315,9 +324,12 @@ Phaser.Scene.update(delta)
 | `Builder` / `Unit` | Позиция в пикселях и клетке, HP, путь, занятость, скорость по клетке | `GameWorld`, `SceneRenderer`, `WorldMap.getTravelMultiplier` | `isBusy` = есть задача или не `idle`; шаг тика = базовая скорость × множитель клетки под юнитом (`Tile.getSpeedMultiplier`, на дороге ×3) |
 | `Truck` | Рейс: состояния, груз, таймеры погрузки/выгрузки, скорость по клетке | `Dispatcher`, `GameWorld.settleDelivery`, `SceneRenderer` | Работа берётся только из `idle`; груз не больше ёмкости; скорость — то же правило клетки, что у `Unit` |
 | `RequestQueue` | Заявки на ресурс: приоритет, FIFO, резерв, доставка | `Dispatcher`, `GameWorld.syncRequests` | Остаток = `amount − delivered − reserved`; дублей нет |
-| `Dispatcher` | Раздача рейсов: спрос, затем предложение; выбор источника и приёмника | `LogisticsWorld`, `RequestQueue`, `PathFinder`, `Truck` | Резерв по источнику не даёт двум грузовикам взять один ресурс |
+| `Dispatcher` | Раздача рейсов: спрос, затем предложение; выбор источника и приёмника | `LogisticsWorld`, `RequestQueue`, `PathFinder`, `Truck`, `SupplySource` | Резерв по источнику не даёт двум грузовикам взять один ресурс; предложение — буферы рудников и производителей, а не только рудники |
 | `MineProduction` | Добыча по интервалу из `Deposit` в локальный буфер | `GameWorld.syncMines`, `Dispatcher`, `Deposit` | Добыча стоит, если рудник не `active`, месторождение пусто или буфер полон |
-| `WarehouseNetwork` / `ResourceStore` | Отдельный запас на каждый склад, ёмкость 1000 | `GameWorld`, `Dispatcher` | Остатки складов не смешиваются; сверх ёмкости не принимается |
+| `Producer` / `FactoryProduction` / `ConverterProduction` | Цикл производства: входы со склада на старте, прогресс по игровому времени, выход в локальный буфер; завод — по программе, преобразователь — непрерывно | `ProductionManager`, `ProductionWorld`, `OrderCatalog`, `FactoryProgram`, `Dispatcher` | Цикл стартует только при наличии входов, места в буфере, лимита юнитов и клетки выхода; входы не списываются повторно; заказ покидает программу только по завершении |
+| `StorePicker` | План списания сметы по сети складов и его применение | `GameWorld.takeInputs`, `WarehouseNetwork` | План строится целиком и применяется атомарно: при нехватке любого типа не списывается ничего |
+| `ProductionManager` | Один производитель на активное здание, общий тик и снимок карточки | `GameWorld.syncProduction`, `GameWorld`, `Producer` | Повторная синхронизация не дублирует производителя и не теряет программу |
+| `WarehouseNetwork` / `ResourceStore` | Отдельный запас на каждый склад, ёмкость 1000 | `GameWorld`, `Dispatcher`, `StorePicker` | Остатки складов не смешиваются; сверх ёмкости не принимается |
 | `SceneRenderer` | Отрисовка сетки, месторождений, зданий (дорога — своим цветом), юнитов, подписей, выбора, отладочного пути | `Level`, `WorldMap`, `GameWorld.getLastPath` | Рендер не меняет домен, читает только геттеры; путь — один объект `graphics`, участки по дороге — вторым цветом |
 | `Level` | Phaser-адаптер: ввод, камера, тик, уведомления Vue | `GameWorld`, `SceneRenderer`, `CameraController` | Вход в домен — только `GameWorld.update` и геттеры |
 
@@ -332,6 +344,12 @@ Phaser.Scene.update(delta)
   склад полон или задача не найдена).
 - Рудник не добывает — `MineProduction.isActive`, `shouldProduce` (месторождение
   пусто или буфер полон).
+- Завод не производит — `ProductionManager.syncActive` (здание не `active`),
+  `Producer.canStart` (нет входов, места в буфере, лимита юнитов или клетки выхода),
+  `StorePicker.plan` (смета не собралась целиком).
+- Выход завода не уезжает — `GameWorld.getSupplies` (буфер не попал в источники),
+  `Dispatcher.planSupply` (`getSupplyTypes` пуст), `Dispatcher.finishDelivery`
+  (склад полон).
 - Задача не стартует — `GameWorld.syncRequests` (заявки не созданы),
   `GameWorld.dispatchTasks` (`nextReady` пропускает неготовые), `ConstructionTask.isReady`.
 - Сцена не обновляется — `Level.advanceWorld`, `SceneRenderer.refresh`.

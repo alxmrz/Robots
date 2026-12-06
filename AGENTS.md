@@ -64,23 +64,31 @@
 - `src/core/` — основа симуляции: `GameClock.ts` (пауза, скорости, игровое время),
   `Random.ts` (seeded RNG для генерации мира), `Point.ts` (пара координат с `equals`)
   и `GameWorld.ts` (оркестратор: стартовая сцена, заявки на перевозку, выдача задач,
-  стройка, добыча, логистика).
+  стройка, добыча, производство, логистика, спавн юнитов).
 - `src/buildings/` — здания: `BuildingType.ts` (8 типов), `BuildingDefinition.ts`
   (определение из конфига), `BuildingRegistry.ts` (реестр определений),
   `Building.ts` (footprint, HP, состояние, `getInfo`) и `BuildingPlacement.ts`
   (правила размещения), `MineProduction.ts` (добыча рудника в локальный буфер).
 - `src/construction/` — `ConstructionTask.ts` (смета, прогресс, ремонт),
   `ConstructionQueue.ts` (приоритет + FIFO) и `DebugDirector.ts` (таймерный постановщик
-  задач вместо будущего планировщика).
+  задач вместо будущего планировщика: демо-стройка и программа завода).
 - `src/units/` — `Unit.ts` (позиция, HP, движение по пути), `Builder.ts`
   (занят/свободен, задача, работа на площадке) и `Truck.ts` (рейс: состояния
   `idle/to_pickup/loading/to_delivery/unloading`, груз, таймеры погрузки/выгрузки).
 - `src/logistics/` — перевозки: `RequestQueue.ts` (`LogisticsRequest` + `RequestQueue`:
   приоритет, FIFO, резерв, доставка) и `Dispatcher.ts` (раздача рейсов, выбор источника
-  и приёмника, переходы грузовиков; контракт `LogisticsWorld`).
-- `src/economy/` — `ResourceType.ts`, `ResourceStore.ts` (ёмкость, добавление/списание) и
+  и приёмника, переходы грузовиков; контракт `LogisticsWorld`, источники предложения —
+  `SupplySource` из буферов рудников и производителей).
+- `src/economy/` — `ResourceType.ts`, `ResourceStore.ts` (ёмкость, добавление/списание),
   `WarehouseNetwork.ts` (отдельный запас на каждый склад; выбор источника и приёмника
-  делает `Dispatcher`).
+  делает `Dispatcher`) и `StorePicker.ts` (план списания сметы по сети складов, атомарное
+  применение).
+- `src/production/` — производство: `ProductionOrder.ts` (заказ, ключи, снимок
+  `ProductionInfo`), `OrderCatalog.ts` (числа заказа из `production.recipes`/`units.costs`),
+  `FactoryProgram.ts` (FIFO заказов), `Producer.ts` (общий цикл: входы на старте, прогресс,
+  выход в локальный буфер), `FactoryProduction.ts` (завод по программе),
+  `ConverterProduction.ts` (непрерывный цикл топлива) и `ProductionManager.ts`
+  (производители по активным зданиям, снимок карточки, список источников предложения).
 - `src/world/` — доменная модель карты: `Tile.ts` (клетка), `WorldMap.ts` (сетка 100 × 100,
   границы, занятость, месторождения, стартовая зона, здания), `Deposit.ts` (запас и добыча),
   `MapGenerator.ts` (seeded-генерация).

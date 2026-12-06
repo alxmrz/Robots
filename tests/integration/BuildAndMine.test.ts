@@ -6,10 +6,13 @@ import gameConfig from "@app/config/gameConfig";
 
 const TICK_MS = 500;
 const MAX_TICKS = 3000;
+const MINED_RESOURCE = "iron_ore";
 
 function makeWorld(): GameWorld {
   const map = new WorldMap();
-  map.addDeposit(new Deposit("stone", 600, [new Point(40, 40), new Point(41, 40)]));
+  map.addDeposit(
+    new Deposit(MINED_RESOURCE, 600, [new Point(40, 40), new Point(41, 40)])
+  );
 
   return new GameWorld(map);
 }
@@ -38,7 +41,10 @@ test("директор → стройка → добыча", function () {
 
   const mined = runUntil(
     world,
-    () => world.getMines().some((mine) => mine.getBuffer().getAmount("stone") > 0)
+    () =>
+      world
+        .getMines()
+        .some((mine) => mine.getBuffer().getAmount(MINED_RESOURCE) > 0)
   );
   expect(mined).toBe(true);
   expect(world.getBuildings().some((building) => building.getType() === "road")).toBe(true);

@@ -42,6 +42,12 @@ export default class MineProduction {
     return this.deposit.getResourceType();
   }
 
+  getSupplyTypes(): ResourceType[] {
+    const type = this.getResourceType();
+
+    return this.buffer.getAmount(type) > 0 ? [type] : [];
+  }
+
   take(amount: number): number {
     return this.takeFromBuffer(Math.max(0, amount));
   }

@@ -137,3 +137,16 @@ test("нулевое время не тикает", function () {
 
   expect(deposit.getAmount()).toBe(600);
 });
+
+test("рудник как источник предложения", function () {
+  const deposit = new Deposit("copper_ore", 600, [new Point(20, 20)]);
+  const mine = new MineProduction(makeBuilding("mine", 20, 20, "active"), deposit);
+
+  expect(mine.getSupplyTypes()).toEqual([]);
+  expect(mine.getBuffer().getCapacity()).toBe(gameConfig.production.mine.bufferCapacity);
+
+  mine.getBuffer().add("copper_ore", 1);
+
+  expect(mine.getSupplyTypes()).toEqual(["copper_ore"]);
+  expect(mine.getBuilding().getType()).toBe("mine");
+});

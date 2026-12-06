@@ -24,6 +24,15 @@ import Dispatcher from "@app/logistics/Dispatcher";
 import type { LogisticsWorld } from "@app/logistics/Dispatcher";
 import type { BuildingType } from "@app/buildings/BuildingType";
 import type WorldMap from "@app/world/WorldMap";
+import ProductionManager from "@app/production/ProductionManager";
+import type { ProductionWorld } from "@app/production/Producer";
+import type { ProductionOrderKey } from "@app/production/ProductionOrder";
+import type { ProductionInfo } from "@app/production/ProductionOrder";
+import StorePicker from "@app/economy/StorePicker";
+import type { CostFn } from "@app/economy/StorePicker";
+import type { ResourceStoreSnapshot } from "@app/economy/ResourceStore";
+import type { UnitType } from "@app/units/Unit";
+import type { SupplySource } from "@app/logistics/Dispatcher";
 
 const UNIT_SPAWN_OFFSET = 3;
 const DEFAULT_TRAVEL_MULTIPLIER = 1;
@@ -40,7 +49,7 @@ export interface PathTrace {
   roadFlags: boolean[];
 }
 
-export default class GameWorld implements LogisticsWorld {
+export default class GameWorld implements LogisticsWorld, ProductionWorld {
   private map: WorldMap;
 
   private store: WarehouseNetwork;
@@ -71,6 +80,10 @@ export default class GameWorld implements LogisticsWorld {
 
   private lastPath: PathTrace | null;
 
+  private production: ProductionManager;
+
+  private storePicker: StorePicker;
+
   constructor(map: WorldMap) {
     this.map = map;
     this.store = new WarehouseNetwork();
@@ -85,7 +98,9 @@ export default class GameWorld implements LogisticsWorld {
     this.lastPath = null;
     this.requests = new RequestQueue();
     this.dispatcher = new Dispatcher(this.requests, this.store);
-    this.director = new DebugDirector(this.queue, map, this.placement, this.registry);
+    this.storePicker = new StorePicker();
+    this.production = new ProductionManager(this);
+    this.director = new DebugDirector(this.queue, map, this.placement, this.registry, this);
     this.roadPlanner = new RoadPlanner(this.registry);
     this.createStartScene();
   }
@@ -174,6 +189,7 @@ export default class GameWorld implements LogisticsWorld {
     this.tickBuilders(elapsedMs);
     this.syncMines();
     this.tickMines(elapsedMs);
+    this.tickProduction(elapsedMs);
   }
 
   syncRequests(): void {
@@ -473,6 +489,92 @@ export default class GameWorld implements LogisticsWorld {
 
   getBuilders(): Builder[] {
     return this.builders.slice();
+  }
+
+  public syncProduction(): void {
+    this.production.syncActive(this.map.getBuildings());
+  }
+
+  private tickProduction(elapsedMs: number): void {
+    this.syncProduction();
+    this.production.update(elapsedMs);
+  }
+
+  public addProductionOrder(building: Building, key: ProductionOrderKey): boolean {
+    return this.production.addOrder(building, key);
+  }
+
+  public getProductionInfo(building: Building): ProductionInfo | null {
+    return this.production.getInfo(building);
+  }
+
+  public getSupplies(): SupplySource[] {
+    return [...this.mines, ...this.production.getSupplies()];
+  }
+
+  public hasInputs(inputs: ResourceStoreSnapshot): boolean {
+    return this.store.canTake(inputs);
+  }
+
+  public takeInputs(building: Building, inputs: ResourceStoreSnapshot): boolean {
+    const plan = this.storePicker.plan(this.store, inputs, this.travelCost(), building);
+
+    if (!plan) {
+      return false;
+    }
+
+    this.storePicker.apply(this.store, plan);
+
+    return true;
+  }
+
+  private travelCost(): CostFn {
+    return (from, to) => this.pathCostBetween(from, to);
+  }
+
+  private pathCostBetween(from: Building, to: Building): number {
+    return this.routeCost(this.findApproach(from), this.findApproach(to));
+  }
+
+  public routeCost(start: Point | null, goal: Point | null): number {
+    return start && goal ? this.routeCostFrom(start, goal) : Number.POSITIVE_INFINITY;
+  }
+
+  private routeCostFrom(start: Point, goal: Point): number {
+    return this.pathFinder.findPath(start, goal)?.cost ?? Number.POSITIVE_INFINITY;
+  }
+
+  public canSpawnUnit(): boolean {
+    return this.aliveUnits().length < gameConfig.units.limit;
+  }
+
+  private aliveUnits(): Unit[] {
+    return this.units.filter((unit) => !unit.isDestroyed());
+  }
+
+  public spawnCellFor(building: Building): Point | null {
+    return this.findApproach(building);
+  }
+
+  public spawnUnit(type: UnitType, cell: Point): void {
+    if (type === "truck") {
+      this.addTruck(cell);
+      return;
+    }
+
+    this.addBuilder(cell);
+  }
+
+  private addBuilder(cell: Point): void {
+    const builder = new Builder(this.map, cell);
+    this.builders.push(builder);
+    this.units.push(builder);
+  }
+
+  private addTruck(cell: Point): void {
+    const truck = new Truck(this.map, cell);
+    this.trucks.push(truck);
+    this.units.push(truck);
   }
 
   getMines(): MineProduction[] {

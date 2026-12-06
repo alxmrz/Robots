@@ -77,4 +77,14 @@ test("getTotal суммирует по всем складам", function () {
   expect(network.getTotal("stone")).toBe(25);
 });
 
+test("canTake по сумме", function () {
+  const { network, first, second } = makeNetwork();
+  first.add("stone", 10);
+  second.add("stone", 15);
+
+  expect(network.canTake({ stone: 25 })).toBe(true);
+  expect(network.canTake({ stone: 26 })).toBe(false);
+  expect(network.canTake({})).toBe(true);
+});
+
 

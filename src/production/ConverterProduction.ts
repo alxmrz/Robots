@@ -1,0 +1,33 @@
+import gameConfig from "@app/config/gameConfig";
+import OrderCatalog from "@app/production/OrderCatalog";
+import Producer, { type ProductionWorld } from "@app/production/Producer";
+import type { ProductionOrder } from "@app/production/ProductionOrder";
+import type Building from "@app/buildings/Building";
+
+/**
+ * Преобразователь урана: непрерывный цикл топлива без программы заказов.
+ *
+ * Пока есть вход и место в буфере, следующий цикл стартует сам. Отдельная
+ * очередь не нужна: у преобразователя всего один рецепт.
+ */
+export default class ConverterProduction extends Producer {
+  private catalog: OrderCatalog;
+
+  constructor(
+    building: Building,
+    world: ProductionWorld,
+    catalog: OrderCatalog = new OrderCatalog(),
+    bufferCapacity: number = gameConfig.production.converter.bufferCapacity
+  ) {
+    super(building, world, bufferCapacity);
+    this.catalog = catalog;
+  }
+
+  protected nextOrder(): ProductionOrder | null {
+    return this.catalog.orderFor("fuel");
+  }
+
+  protected onOrderFinished(): void {
+    // Цикл повторяется сам: следующего заказа в программе нет.
+  }
+}

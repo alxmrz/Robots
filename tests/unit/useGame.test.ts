@@ -138,6 +138,7 @@ test("selectionInfo получает снимок", function () {
             width: 2,
             height: 2,
         },
+        production: null,
     });
 
     expect(game.selectionInfo.value).toStrictEqual({
@@ -152,6 +153,7 @@ test("selectionInfo получает снимок", function () {
             width: 2,
             height: 2,
         },
+        production: null,
     });
 });
 
@@ -307,4 +309,40 @@ test("unmounting twice only destroys the game once", function () {
     unmountedCallback()();
 
     expect(mockDestroy).toHaveBeenCalledTimes(1);
+});
+
+test("production в панели", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetSelectionChangeHandler.mock.calls[0]![0] as (info: SelectedInfo) => void;
+
+    handler({
+        kind: 'building',
+        building: {
+            type: 'factory',
+            state: 'active',
+            hp: 500,
+            maxHp: 500,
+            x: 20,
+            y: 20,
+            width: 3,
+            height: 3,
+        },
+        production: { current: 'сталь', progress: 0.5, queue: ['провод', 'строитель'] },
+    });
+
+    expect(game.selectionInfo.value).toStrictEqual({
+        kind: 'building',
+        building: {
+            type: 'factory',
+            state: 'active',
+            hp: 500,
+            maxHp: 500,
+            x: 20,
+            y: 20,
+            width: 3,
+            height: 3,
+        },
+        production: { current: 'сталь', progress: 0.5, queue: ['провод', 'строитель'] },
+    });
 });

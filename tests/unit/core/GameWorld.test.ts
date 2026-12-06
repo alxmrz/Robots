@@ -661,3 +661,162 @@ test("доставка не на склад уходит на любой скл�
     gameConfig.resources.starting.stone + 5
   );
 });
+
+test("тик производства после рудников", function () {
+  const world = makeWorld();
+  world.getMap().addDeposit(new Deposit("iron_ore", 600, [new Point(40, 40)]));
+  world.getMap().addDeposit(new Deposit("stone", 600, [new Point(42, 42)]));
+  world.addActiveBuilding("mine", new Point(40, 40));
+  world.addActiveBuilding("factory", new Point(30, 30));
+  const factory = findBuilding(world, "factory");
+  const store = world.getStore().getStore(findBuilding(world, "warehouse"))!;
+  store.add("iron_ore", 2);
+  world.syncProduction();
+  world.addProductionOrder(factory, "steel");
+
+  world.update(1);
+
+  expect(store.getAmount("iron_ore")).toBe(0);
+  expect(world.getProductionInfo(factory)!.current).toBe("сталь");
+  expect(world.getMines()[0]!.getBuffer().getAmount("iron_ore")).toBe(0);
+});
+
+test("списание входов атомарно", function () {
+  const world = makeWorld();
+  const factory = world.addActiveBuilding("factory", new Point(30, 30));
+  const store = world.getStore().getStore(findBuilding(world, "warehouse"))!;
+  store.add("iron_ore", 5);
+
+  const taken = world.takeInputs(factory, { iron_ore: 2, copper_ore: 2 });
+
+  expect(taken).toBe(false);
+  expect(store.getAmount("iron_ore")).toBe(5);
+});
+
+test("hasInputs проверяет сумму складов", function () {
+  const world = makeWorld();
+  const store = world.getStore().getStore(findBuilding(world, "warehouse"))!;
+  store.add("iron_ore", 5);
+
+  expect(world.hasInputs({ iron_ore: 5 })).toBe(true);
+  expect(world.hasInputs({ iron_ore: 6 })).toBe(false);
+});
+
+test("takeInputs списывает со склада", function () {
+  const world = makeWorld();
+  const factory = world.addActiveBuilding("factory", new Point(30, 30));
+  const store = world.getStore().getStore(findBuilding(world, "warehouse"))!;
+  store.add("iron_ore", 5);
+
+  expect(world.takeInputs(factory, { iron_ore: 2 })).toBe(true);
+  expect(store.getAmount("iron_ore")).toBe(3);
+});
+
+test("синхронизация производства находит активный завод", function () {
+  const world = makeWorld();
+  const factory = world.addActiveBuilding("factory", new Point(30, 30));
+
+  world.syncProduction();
+
+  expect(world.getProductionInfo(factory)).not.toBeNull();
+});
+
+test("заказ производства на не-завод отклоняется", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+
+  expect(world.addProductionOrder(warehouse, "steel")).toBe(false);
+  expect(world.getProductionInfo(warehouse)).toBeNull();
+});
+
+test("спавн юнита добавляет в пул", function () {
+  const world = makeWorld();
+  const before = world.getBuilders().length;
+  world.spawnUnit("builder", new Point(20, 20));
+  world.spawnUnit("truck", new Point(21, 20));
+
+  expect(world.getBuilders()).toHaveLength(before + 1);
+  expect(world.getUnits()).toContain(world.getTrucks().at(-1));
+});
+
+test("предел не достигнут — юнит можно выпустить", function () {
+  const world = makeWorld();
+
+  while (world.getUnits().length < gameConfig.units.limit - 1) {
+    world.spawnUnit("builder", new Point(20, 20));
+  }
+
+  expect(world.canSpawnUnit()).toBe(true);
+});
+
+test("предел юнитов", function () {
+  const world = makeWorld();
+
+  while (world.canSpawnUnit()) {
+    world.spawnUnit("builder", new Point(20, 20));
+  }
+
+  expect(world.canSpawnUnit()).toBe(false);
+  expect(world.getUnits()).toHaveLength(gameConfig.units.limit);
+});
+
+test("getSupplies включает буферы", function () {
+  const world = makeWorld();
+  world.getMap().addDeposit(new Deposit("stone", 600, [new Point(40, 40)]));
+  world.addActiveBuilding("mine", new Point(40, 40));
+  world.addActiveBuilding("factory", new Point(30, 30));
+  world.addActiveBuilding("converter", new Point(34, 30));
+  world.syncMines();
+  world.syncProduction();
+
+  expect(world.getSupplies()).toHaveLength(3);
+});
+
+test("клетка выхода у завода", function () {
+  const world = makeWorld();
+  const factory = world.addActiveBuilding("factory", new Point(30, 30));
+
+  expect(world.spawnCellFor(factory)).not.toBeNull();
+});
+
+test("нет подхода к зданию — склад остаётся источником", function () {
+  const world = makeWorld();
+  const factory = world.addActiveBuilding("factory", new Point(30, 30));
+  const store = world.getStore().getStore(findBuilding(world, "warehouse"))!;
+  store.add("iron_ore", 5);
+  jest.spyOn(world, "findApproach").mockReturnValue(null);
+
+  expect(world.takeInputs(factory, { iron_ore: 2 })).toBe(true);
+  expect(store.getAmount("iron_ore")).toBe(3);
+});
+
+test("стоимость пути без подхода — бесконечность", function () {
+  const world = makeWorld();
+
+  expect(world.routeCost(null, new Point(20, 20))).toBe(Number.POSITIVE_INFINITY);
+  expect(world.routeCost(new Point(20, 20), null)).toBe(Number.POSITIVE_INFINITY);
+});
+
+test("нет пути между зданиями — склад остаётся источником", function () {
+  const world = makeWorld();
+  const factory = world.addActiveBuilding("factory", new Point(30, 30));
+  const store = world.getStore().getStore(findBuilding(world, "warehouse"))!;
+  store.add("iron_ore", 5);
+  jest.spyOn(world.getPathFinder(), "findPath").mockReturnValue(null);
+
+  expect(world.takeInputs(factory, { iron_ore: 2 })).toBe(true);
+  expect(store.getAmount("iron_ore")).toBe(3);
+});
+
+test("уничтоженный юнит освобождает место в лимите", function () {
+  const world = makeWorld();
+
+  while (world.canSpawnUnit()) {
+    world.spawnUnit("builder", new Point(20, 20));
+  }
+
+  const victim = world.getUnits()[0]!;
+  victim.damage(victim.getInfo().maxHp);
+
+  expect(world.canSpawnUnit()).toBe(true);
+});

@@ -13,6 +13,7 @@ const DOMAIN_DIRECTORIES = [
   "libs",
   "logistics",
   "pathfinding",
+  "production",
   "units",
   "world",
 ];

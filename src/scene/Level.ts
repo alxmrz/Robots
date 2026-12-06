@@ -15,6 +15,7 @@ import type { BuildingInfo } from "@app/buildings/Building";
 import type Unit from "@app/units/Unit";
 import type { UnitInfo } from "@app/units/Unit";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
+import type { ProductionInfo } from "@app/production/ProductionOrder";
 
 const PAUSE_KEY = " ";
 const SPEED_KEYS = gameConfig.clock.speeds.filter((speed) => speed > 0).map(String);
@@ -30,7 +31,7 @@ export type SelectedObject = Deposit | Building | Unit;
 
 export type SelectedInfo =
   | { kind: "deposit"; deposit: DepositInfo }
-  | { kind: "building"; building: BuildingInfo }
+  | { kind: "building"; building: BuildingInfo; production: ProductionInfo | null }
   | { kind: "unit"; unit: UnitInfo };
 
 export type SelectionChangeHandler = (info: SelectedInfo | null) => void;
@@ -289,7 +290,27 @@ export default class Level extends Phaser.Scene {
       return null;
     }
 
-    return toSelectedInfo(this.selection);
+    return this.toSelectedInfo(this.selection);
+  }
+
+  toSelectedInfo(selection: SelectedObject): SelectedInfo {
+    if (isUnit(selection)) {
+      return { kind: "unit", unit: selection.getInfo() };
+    }
+
+    return this.toNonUnitSelectedInfo(selection);
+  }
+
+  toNonUnitSelectedInfo(selection: Deposit | Building): SelectedInfo {
+    if (isBuilding(selection)) {
+      return {
+        kind: "building",
+        building: selection.getInfo(),
+        production: this.requireWorld().getProductionInfo(selection),
+      };
+    }
+
+    return { kind: "deposit", deposit: selection.getInfo() };
   }
 
   notifySelection(): void {
@@ -451,22 +472,6 @@ export default class Level extends Phaser.Scene {
 
     return this.input.keyboard;
   }
-}
-
-function toSelectedInfo(selection: SelectedObject): SelectedInfo {
-  if (isUnit(selection)) {
-    return { kind: "unit", unit: selection.getInfo() };
-  }
-
-  return toNonUnitSelectedInfo(selection);
-}
-
-function toNonUnitSelectedInfo(selection: Deposit | Building): SelectedInfo {
-  if (isBuilding(selection)) {
-    return { kind: "building", building: selection.getInfo() };
-  }
-
-  return { kind: "deposit", deposit: selection.getInfo() };
 }
 
 function isUnit(selection: SelectedObject): selection is Unit {

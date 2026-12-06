@@ -34,6 +34,23 @@
         </li>
       </ul>
       <p id="simulationState" class="debug-value">{{ simulationText }}</p>
+      <template v-if="production">
+        <h3 class="debug-title">Производство:</h3>
+        <ul id="productionList" class="debug-list">
+          <li>
+            <span>Рецепт:</span>
+            <span class="debug-number">{{ production.current || EMPTY_VALUE }}</span>
+          </li>
+          <li>
+            <span>Прогресс:</span>
+            <span class="debug-number">{{ productionProgress }}</span>
+          </li>
+          <li v-for="(order, index) in production.queue" :key="index">
+            <span>Заказ {{ index + 1 }}:</span>
+            <span class="debug-number">{{ order }}</span>
+          </li>
+        </ul>
+      </template>
       <h3 class="debug-title">Склад выбранного объекта:</h3>
       <p id="storeSummary" class="debug-value">{{ storeSummary }}</p>
       <ul v-if="storeInfo" id="storeList" class="debug-list">
@@ -100,6 +117,14 @@ const depositSelection = computed(() => depositOf(selectionInfo.value));
 const buildingSelection = computed(() => buildingOf(selectionInfo.value));
 
 const unitSelection = computed(() => unitOf(selectionInfo.value));
+
+const production = computed(() => productionOf(selectionInfo.value));
+
+const productionProgress = computed(() => {
+  if (!production.value) return EMPTY_VALUE;
+
+  return `${Math.round(production.value.progress * 100)} %`;
+});
 
 const selectionText = computed(() => {
   if (depositSelection.value) return depositText(depositSelection.value);
@@ -168,6 +193,10 @@ function buildingOf(info: SelectedInfo | null) {
 
 function unitOf(info: SelectedInfo | null) {
   return info && info.kind === 'unit' ? info.unit : null;
+}
+
+function productionOf(info: SelectedInfo | null) {
+  return info && info.kind === 'building' ? info.production : null;
 }
 
 function resourceLabel(info: { resourceType: ResourceType }): string {

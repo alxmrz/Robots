@@ -32,9 +32,10 @@ test("интервал ставит задачи", function () {
 
   director.update(gameConfig.director.intervalMs);
 
-  expect(queue.size()).toBe(2);
+  expect(queue.size()).toBe(3);
   expect(map.getBuildings().map((building) => building.getType()).sort()).toEqual([
-    "mine",
+    "converter",
+    "factory",
     "warehouse",
   ]);
 });
@@ -77,8 +78,8 @@ test("рудник без месторождения не ставится", fun
   director.update(gameConfig.director.intervalMs);
 
   const types = map.getBuildings().map((building) => building.getType());
-  expect(types).toEqual(["warehouse"]);
-  expect(queue.size()).toBe(1);
+  expect(types).toEqual(["warehouse", "factory", "converter"]);
+  expect(queue.size()).toBe(3);
 });
 
 test("месторождение без свободного подхода пропускается", function () {
@@ -89,8 +90,8 @@ test("месторождение без свободного подхода пр
   director.update(gameConfig.director.intervalMs);
 
   const types = map.getBuildings().map((building) => building.getType());
-  expect(types).toEqual(["warehouse"]);
-  expect(queue.size()).toBe(1);
+  expect(types).toEqual(["warehouse", "factory", "converter"]);
+  expect(queue.size()).toBe(3);
 });
 
 function occupyNeighbors(map: WorldMap, x: number, y: number): void {
@@ -146,3 +147,114 @@ function fillRect(
     }
   }
 }
+
+interface RecordingWorld {
+  addProductionOrder: jest.Mock;
+}
+
+function makeProgramDirector(): {
+  director: DebugDirector;
+  map: WorldMap;
+  world: RecordingWorld;
+} {
+  const map = new WorldMap();
+  const queue = new ConstructionQueue();
+  const registry = new BuildingRegistry();
+  const placement = new BuildingPlacement(map);
+  const world: RecordingWorld = { addProductionOrder: jest.fn(() => true) };
+  const director = new DebugDirector(queue, map, placement, registry, world);
+
+  return { director, map, world };
+}
+
+test("директор ставит завод и программу", function () {
+  const { director, map, world } = makeProgramDirector();
+
+  director.update(gameConfig.director.intervalMs);
+  const placed = map.getBuildings().find((building) => building.getType() === "factory")!;
+  placed.setState("active");
+  director.update(gameConfig.director.intervalMs);
+
+  expect(world.addProductionOrder).toHaveBeenCalledWith(placed, "steel");
+  expect(world.addProductionOrder).toHaveBeenCalledWith(placed, "wire");
+  expect(world.addProductionOrder).toHaveBeenCalledWith(placed, "builder");
+  expect(world.addProductionOrder).toHaveBeenCalledWith(placed, "truck");
+});
+
+test("программа с юнитами", function () {
+  const { director, map, world } = makeProgramDirector();
+
+  director.update(gameConfig.director.intervalMs);
+  const placed = map.getBuildings().find((building) => building.getType() === "factory")!;
+  placed.setState("active");
+  director.update(gameConfig.director.intervalMs);
+
+  const keys = world.addProductionOrder.mock.calls.map(([, key]) => key);
+  expect(keys).toEqual(["steel", "wire", "builder", "truck"]);
+});
+
+test("программа не добавляется дважды", function () {
+  const { director, map, world } = makeProgramDirector();
+  director.update(gameConfig.director.intervalMs);
+  const placed = map.getBuildings().find((building) => building.getType() === "factory")!;
+  placed.setState("active");
+
+  director.update(gameConfig.director.intervalMs);
+  const calls = world.addProductionOrder.mock.calls.length;
+  director.update(gameConfig.director.intervalMs);
+
+  expect(world.addProductionOrder.mock.calls.length).toBe(calls);
+});
+
+test("без мира программа не ставится", function () {
+  const { director, map } = makeDirector();
+
+  expect(() => director.update(gameConfig.director.intervalMs)).not.toThrow();
+  expect(map.getBuildings().some((building) => building.getType() === "factory")).toBe(true);
+});
+
+test("активный завод без мира остаётся без программы", function () {
+  const { director, map, queue } = makeDirector();
+  director.update(gameConfig.director.intervalMs);
+  const placed = map.getBuildings().find((building) => building.getType() === "factory")!;
+  placed.setState("active");
+  const pending = queue.size();
+
+  director.update(gameConfig.director.intervalMs);
+
+  expect(queue.size()).toBe(pending);
+  expect(queue.isEmpty()).toBe(false);
+});
+
+test("занятые клетки месторождения пропускаются", function () {
+  const { director, map } = makeDirector();
+  map.addDeposit(new Deposit("iron_ore", 600, [new Point(20, 20)]));
+  occupyNeighbors(map, 20, 20);
+
+  director.update(gameConfig.director.intervalMs);
+
+  const mines = map.getBuildings().filter((building) => building.getType() === "mine");
+  expect(mines).toHaveLength(0);
+});
+
+test("месторождение другого ресурса не занимает рудник", function () {
+  const { director, map } = makeDirector();
+  map.addDeposit(new Deposit("stone", 600, [new Point(20, 20)]));
+
+  director.update(gameConfig.director.intervalMs);
+
+  const mines = map.getBuildings().filter((building) => building.getType() === "mine");
+  expect(mines).toHaveLength(0);
+});
+
+test("рудники по ресурсам демо", function () {
+  const { director, map } = makeDirector();
+  map.addDeposit(new Deposit("iron_ore", 600, [new Point(20, 20)]));
+  map.addDeposit(new Deposit("copper_ore", 600, [new Point(24, 24)]));
+  map.addDeposit(new Deposit("uranium_ore", 600, [new Point(28, 28)]));
+
+  director.update(gameConfig.director.intervalMs);
+
+  const mines = map.getBuildings().filter((building) => building.getType() === "mine");
+  expect(mines).toHaveLength(3);
+});
