@@ -20,13 +20,32 @@ test("смета новой задачи", function () {
   expect(task.isComplete()).toBe(false);
 });
 
-test("готовность после deliver", function () {
+test("частичная доставка не готова", function () {
   const task = makeBuildTask();
 
-  task.deliver();
+  expect(task.deliver("stone", 20)).toBe(20);
+  expect(task.getDelivered().stone).toBe(20);
+  expect(task.getRemaining("stone")).toBe(30);
+  expect(task.isReady()).toBe(false);
+});
+
+test("полная доставка готова", function () {
+  const task = makeBuildTask();
+
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
 
   expect(task.isReady()).toBe(true);
+  expect(task.getRemaining("stone")).toBe(0);
   expect(task.getDelivered().stone).toBe(50);
+});
+
+test("доставка сверх сметы принимается только до сметы", function () {
+  const task = makeBuildTask();
+
+  expect(task.deliver("stone", 70)).toBe(50);
+  expect(task.getDelivered().stone).toBe(50);
+  expect(task.getRemaining("stone")).toBe(0);
 });
 
 test("прогресс до завершения", function () {
@@ -93,8 +112,14 @@ test("задача только с одним ресурсом", function () {
   const building = makeBuilding("road", 10, 10, "planned");
   const task = ConstructionTask.forBuild(definition("road"), building);
 
-  task.deliver();
+  task.deliver("stone", 1);
 
   expect(task.getCost()).toEqual({ stone: 1 });
   expect(task.isReady()).toBe(true);
+});
+
+test("остаток по отсутствующему в смете типу — ноль", function () {
+  const task = makeBuildTask();
+
+  expect(task.getRemaining("iron_ore")).toBe(0);
 });

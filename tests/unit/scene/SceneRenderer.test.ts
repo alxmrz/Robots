@@ -118,6 +118,15 @@ function makeUnit(x = 3, y = 4, type = "builder"): Unit {
   return {
     getType: () => type,
     getPixelPosition: () => new Point(x * 50 + 25, y * 50 + 25),
+    getInfo: () => ({ state: "" }),
+  } as unknown as Unit;
+}
+
+function makeTruckUnit(state: string, x = 3, y = 4): Unit {
+  return {
+    getType: () => "truck",
+    getPixelPosition: () => new Point(x * 50 + 25, y * 50 + 25),
+    getInfo: () => ({ state }),
   } as unknown as Unit;
 }
 
@@ -596,4 +605,75 @@ test("render без мира рисует только сетку и место�
   expect(scene.add.text).not.toHaveBeenCalled();
   expect(scene.add.circle).toHaveBeenCalledTimes(1);
   expect(scene.add.rectangle).not.toHaveBeenCalled();
+});
+
+test("грузовик в погрузке получает подпись", function () {
+  const { scene, renderer } = makeRenderer();
+  const truck = makeTruckUnit("loading");
+
+  renderer.drawUnit(truck);
+
+  const label = renderer.getUnitLabel(truck) as TextStub;
+  expect(label.text).toBe("погрузка");
+  expect(scene.add.text).toHaveBeenCalledTimes(1);
+});
+
+test("грузовик в выгрузке получает подпись", function () {
+  const { renderer } = makeRenderer();
+  const truck = makeTruckUnit("unloading");
+
+  renderer.drawUnit(truck);
+
+  expect((renderer.getUnitLabel(truck) as TextStub).text).toBe("выгрузка");
+});
+
+test("строитель и грузовик в пути — без подписи", function () {
+  const { renderer } = makeRenderer();
+  const builder = makeUnit(1, 1);
+  const truck = makeTruckUnit("to_pickup", 2, 2);
+
+  renderer.drawUnit(builder);
+  renderer.drawUnit(truck);
+
+  expect(renderer.getUnitLabel(builder)).toBeUndefined();
+  expect(renderer.getUnitLabel(truck)).toBeUndefined();
+});
+
+test("refresh обновляет подпись состояния грузовика", function () {
+  const { renderer } = makeRenderer();
+  let state = "loading";
+  const truck = {
+    getType: () => "truck",
+    getPixelPosition: () => new Point(175, 225),
+    getInfo: () => ({ state }),
+  } as unknown as Unit;
+  const world = makeWorld({ units: [truck] });
+
+  renderer.render(world);
+  expect((renderer.getUnitLabel(truck) as TextStub).text).toBe("погрузка");
+
+  state = "unloading";
+  renderer.refresh(world);
+  expect((renderer.getUnitLabel(truck) as TextStub).text).toBe("выгрузка");
+
+  state = "idle";
+  renderer.refresh(world);
+  expect((renderer.getUnitLabel(truck) as TextStub).text).toBe("");
+});
+
+test("снимок без поля состояния не ломает подпись", function () {
+  const { renderer } = makeRenderer();
+  let state: string | undefined = "loading";
+  const truck = {
+    getType: () => "truck",
+    getPixelPosition: () => new Point(175, 225),
+    getInfo: () => ({ state }),
+  } as unknown as Unit;
+  const world = makeWorld({ units: [truck] });
+
+  renderer.render(world);
+  state = undefined;
+  renderer.refresh(world);
+
+  expect((renderer.getUnitLabel(truck) as TextStub).text).toBe("");
 });

@@ -86,11 +86,16 @@ export default class ConstructionTask {
     return this.priority;
   }
 
-  deliver(): void {
-    this.delivered = costTypes(this.cost).reduce<BuildingCost>((total, type) => {
-      total[type] = this.requiredAmount(type);
-      return total;
-    }, {});
+  deliver(type: ResourceType, amount: number): number {
+    const accepted = Math.max(0, Math.min(amount, this.getRemaining(type)));
+
+    this.delivered[type] = (this.delivered[type] ?? 0) + accepted;
+
+    return accepted;
+  }
+
+  getRemaining(type: ResourceType): number {
+    return Math.max(0, (this.cost[type] ?? 0) - (this.delivered[type] ?? 0));
   }
 
   isReady(): boolean {
@@ -119,10 +124,6 @@ export default class ConstructionTask {
 
     this.building.repair(this.building.getMaxHp());
     this.building.setState("active");
-  }
-
-  requiredAmount(type: ResourceType): number {
-    return this.cost[type]!;
   }
 }
 

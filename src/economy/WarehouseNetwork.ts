@@ -1,18 +1,14 @@
 import ResourceStore from "@app/economy/ResourceStore";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
-import { costTypes } from "@app/buildings/BuildingDefinition";
-import type { BuildingCost } from "@app/buildings/BuildingDefinition";
 import type { ResourceType } from "@app/economy/ResourceType";
 import type Building from "@app/buildings/Building";
 
 /**
  * Набор складов поселения: каждый склад хранит свои ресурсы отдельно.
  *
- * До этапа логистики ресурсы «текут» без перевозки, поэтому общие операции
- * (добыча и оплата строек) ищут подходящий склад сами:
- * - добыча кладёт в первый склад, где хватает места;
- * - оплата списывает из складов по порядку добавления.
- * На этапе 3 эти операции заменятся перевозкой грузовиками.
+ * Сеть знает только «какие здания являются складами» и «сколько чего лежит
+ * в каждом». Выбор источника под заявку и приёмника по ёмкости и расстоянию
+ * делает `Dispatcher`: у него есть `PathFinder` и доступ к клеткам карты.
  */
 export default class WarehouseNetwork {
   private stores: Map<Building, ResourceStore>;
@@ -39,18 +35,16 @@ export default class WarehouseNetwork {
     return Array.from(this.stores.values());
   }
 
+  getWarehouses(): Building[] {
+    return Array.from(this.stores.keys());
+  }
+
+  getWarehouseEntries(): [Building, ResourceStore][] {
+    return Array.from(this.stores.entries());
+  }
+
   hasStore(building: Building): boolean {
     return this.stores.has(building);
-  }
-
-  add(resourceType: ResourceType, amount: number): boolean {
-    const store = this.findStoreWithRoom(amount);
-
-    return store ? store.add(resourceType, amount) : false;
-  }
-
-  findStoreWithRoom(amount: number): ResourceStore | null {
-    return this.getStores().find((store) => store.canAdd(amount)) ?? null;
   }
 
   getTotal(resourceType: ResourceType): number {
@@ -58,27 +52,5 @@ export default class WarehouseNetwork {
       (total, store) => total + store.getAmount(resourceType),
       0
     );
-  }
-
-  canAfford(cost: BuildingCost): boolean {
-    return costTypes(cost).every((type) => this.getTotal(type) >= (cost[type] ?? 0));
-  }
-
-  pay(cost: BuildingCost): void {
-    costTypes(cost).forEach((type) => this.take(type, cost[type] ?? 0));
-  }
-
-  take(resourceType: ResourceType, amount: number): number {
-    return this.getStores().reduce(
-      (left, store) => this.takeFrom(store, resourceType, left),
-      amount
-    );
-  }
-
-  takeFrom(store: ResourceStore, resourceType: ResourceType, amount: number): number {
-    const taken = Math.min(store.getAmount(resourceType), amount);
-    store.remove(resourceType, taken);
-
-    return amount - taken;
   }
 }

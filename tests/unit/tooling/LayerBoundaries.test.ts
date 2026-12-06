@@ -11,6 +11,7 @@ const DOMAIN_DIRECTORIES = [
   "core",
   "economy",
   "libs",
+  "logistics",
   "pathfinding",
   "units",
   "world",

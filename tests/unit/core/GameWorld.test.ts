@@ -123,6 +123,8 @@ test("тик идёт на паузе только по elapsed", function () {
 test("выдача задачи свободному строителю", function () {
   const world = makeWorld();
   const task = plannedWarehouse(world);
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
   world.getQueue().add(task);
 
   world.dispatchTasks();
@@ -133,7 +135,6 @@ test("выдача задачи свободному строителю", functi
 
 test("нет ресурсов — задача ждёт", function () {
   const world = makeWorld();
-  world.getStore().take("stone", 250);
   const task = plannedWarehouse(world);
   world.getQueue().add(task);
 
@@ -146,6 +147,8 @@ test("нет ресурсов — задача ждёт", function () {
 test("стройка завершается", function () {
   const world = makeWorld();
   const task = plannedWarehouse(world);
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
   world.getQueue().add(task);
 
   world.dispatchTasks();
@@ -181,6 +184,8 @@ test("ремонт не переводит здание в стройку", func
 test("строитель не может дойти — задача возвращается", function () {
   const world = makeWorld();
   const task = plannedWarehouse(world);
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
   world.getQueue().add(task);
   jest.spyOn(world, "findApproach").mockReturnValue(null);
 
@@ -212,9 +217,8 @@ test("рудник добывает после активации", function () 
   world.syncMines();
   world.tickMines(gameConfig.production.mine.seconds * 1000);
 
-  expect(world.getStore().getTotal("stone")).toBe(
-    gameConfig.resources.starting.stone + gameConfig.production.mine.amount
-  );
+  const mine = world.getMines()[0]!;
+  expect(mine.getBuffer().getAmount("stone")).toBe(gameConfig.production.mine.amount);
 });
 
 test("getUnitAt находит юнита по клетке", function () {
@@ -262,6 +266,8 @@ test("подход не найден у полностью занятого зд
 test("путь не найден — задача возвращается", function () {
   const world = makeWorld();
   const task = plannedWarehouse(world);
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
   world.getQueue().add(task);
   jest.spyOn(world, "findApproach").mockReturnValue(new Point(3, 3));
   jest.spyOn((world as unknown as { pathFinder: { findPath: () => null } }).pathFinder, "findPath")
@@ -294,6 +300,8 @@ test("стартовый склад зарегистрирован в сети",
 test("построенный склад появляется в сети", function () {
   const world = makeWorld();
   const task = plannedWarehouse(world);
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
   world.getQueue().add(task);
 
   world.dispatchTasks();
@@ -308,4 +316,260 @@ test("построенный склад появляется в сети", funct
     free: gameConfig.economy.storageCapacity,
     capacity: gameConfig.economy.storageCapacity,
   });
+});
+
+test("старт создаёт грузовики в общем списке", function () {
+  const world = makeWorld();
+  const trucks = world.getTrucks();
+
+  expect(trucks).toHaveLength(gameConfig.units.starting.truck);
+  trucks.forEach((truck) => {
+    expect(truck.getState()).toBe("idle");
+    expect(world.getUnits()).toContain(truck);
+  });
+});
+
+test("стройка не стартует без доставки", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  world.getQueue().add(task);
+
+  world.dispatchTasks();
+
+  expect(world.getQueue().has(task)).toBe(true);
+  expect(world.getBuilders().every((builder) => !builder.isBusy())).toBe(true);
+});
+
+test("стройка стартует после доставки сметы", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
+  world.getQueue().add(task);
+
+  world.dispatchTasks();
+
+  expect(world.getQueue().has(task)).toBe(false);
+  expect(world.getBuilders().some((builder) => builder.isBusy())).toBe(true);
+});
+
+test("syncRequests создаёт заявку на каждый тип сметы", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  world.getQueue().add(task);
+
+  world.syncRequests();
+
+  expect(world.getRequests().size()).toBe(2);
+  expect(world.getRequests().findFor(task, "stone")).not.toBeNull();
+  expect(world.getRequests().findFor(task, "steel")).not.toBeNull();
+});
+
+test("рудник копит буфер, а не склад", function () {
+  const world = makeWorld();
+  world.getMap().addDeposit(new Deposit("stone", 600, [new Point(40, 40)]));
+  world.addActiveBuilding("mine", new Point(40, 40));
+
+  world.syncMines();
+  world.tickMines(gameConfig.production.mine.seconds * 1000);
+
+  expect(world.getStore().getTotal("stone")).toBe(gameConfig.resources.starting.stone);
+  expect(world.getMines()[0]!.getBuffer().getAmount("stone")).toBe(
+    gameConfig.production.mine.amount
+  );
+});
+
+test("settleDelivery кладёт груз заявки в смету", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  world.getQueue().add(task);
+  world.syncRequests();
+
+  const truck = world.getTrucks()[0]!;
+  const request = world.getRequests().findFor(task, "stone")!;
+  const warehouse = findBuilding(world, "warehouse");
+  truck.assignJob({
+    request,
+    type: "stone",
+    source: warehouse,
+    target: task.getBuilding(),
+    amount: 50,
+  });
+  truck.takeCargo("stone", 50);
+
+  expect(world.settleDelivery(truck)).toBe(true);
+  expect(task.getDelivered().stone).toBe(50);
+});
+
+test("settleDelivery без груза или работы — false", function () {
+  const world = makeWorld();
+  const truck = world.getTrucks()[0]!;
+
+  expect(world.settleDelivery(truck)).toBe(false);
+});
+
+test("settleDelivery кладёт груз на склад без заявки", function () {
+  const world = makeWorld();
+  const truck = world.getTrucks()[0]!;
+  const warehouse = findBuilding(world, "warehouse");
+  truck.assignJob({
+    request: null,
+    type: "stone",
+    source: warehouse,
+    target: warehouse,
+    amount: 5,
+  });
+  truck.takeCargo("stone", 5);
+
+  expect(world.settleDelivery(truck)).toBe(true);
+  expect(world.getStore().getTotal("stone")).toBe(gameConfig.resources.starting.stone + 5);
+});
+
+test("переполненный первый склад — груз уходит во второй", function () {
+  const world = makeWorld();
+  const first = findBuilding(world, "warehouse");
+  const second = world.addActiveBuilding("warehouse", new Point(30, 30));
+  const firstStore = world.getStore().getStore(first)!;
+  firstStore.add("stone", firstStore.getFree());
+
+  const truck = world.getTrucks()[0]!;
+  truck.assignJob({
+    request: null,
+    type: "stone",
+    source: first,
+    target: first,
+    amount: 5,
+  });
+  truck.takeCargo("stone", 5);
+
+  expect(world.settleDelivery(truck)).toBe(true);
+  expect(world.getStore().getStore(second)!.getAmount("stone")).toBe(5);
+});
+
+test("settleDelivery на полный склад — false, груз остаётся", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+  const store = world.getStore().getStore(warehouse)!;
+  store.add("stone", store.getFree());
+
+  const truck = world.getTrucks()[0]!;
+  truck.assignJob({
+    request: null,
+    type: "stone",
+    source: warehouse,
+    target: warehouse,
+    amount: 5,
+  });
+  truck.takeCargo("stone", 5);
+
+  expect(world.settleDelivery(truck)).toBe(false);
+  expect(truck.getCargo()).not.toBeNull();
+});
+
+test("settleDelivery не находит задачу по зданию — false", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+  const request = world.getRequests();
+  const missing = {
+    getBuilding: () => warehouse,
+  } as unknown as ConstructionTask;
+  request.ensure(missing, "stone", 5, 1);
+  const truck = world.getTrucks()[0]!;
+  truck.assignJob({
+    request: request.next()!,
+    type: "stone",
+    source: warehouse,
+    target: warehouse,
+    amount: 5,
+  });
+  truck.takeCargo("stone", 5);
+
+  expect(world.settleDelivery(truck)).toBe(false);
+});
+
+test("заявка снимается после полной доставки", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  world.getQueue().add(task);
+  world.syncRequests();
+
+  const truck = world.getTrucks()[0]!;
+  const warehouse = findBuilding(world, "warehouse");
+  const request = world.getRequests().findFor(task, "stone")!;
+  const job = {
+    request,
+    type: "stone" as const,
+    source: warehouse,
+    target: task.getBuilding(),
+    amount: 50,
+  };
+  truck.assignJob(job);
+  truck.takeCargo("stone", 50);
+
+  world.settleDelivery(truck);
+
+  expect(world.getRequests().findFor(task, "stone")).toBeNull();
+});
+
+test("getWarehouses и getDispatcher отдают подсистемы", function () {
+  const world = makeWorld();
+
+  expect(world.getWarehouses()).toBe(world.getStore());
+  expect(world.getDispatcher()).toBe(world.getDispatcher());
+});
+
+test("syncRequests не создаёт заявку на уже доставленный тип", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
+  world.getQueue().add(task);
+
+  world.syncRequests();
+
+  expect(world.getRequests().size()).toBe(0);
+});
+
+test("частичная доставка оставляет заявку в очереди", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  world.getQueue().add(task);
+  world.syncRequests();
+
+  const truck = world.getTrucks()[0]!;
+  const warehouse = findBuilding(world, "warehouse");
+  const request = world.getRequests().findFor(task, "stone")!;
+  truck.assignJob({
+    request,
+    type: "stone",
+    source: warehouse,
+    target: task.getBuilding(),
+    amount: 10,
+  });
+  truck.takeCargo("stone", 10);
+
+  world.settleDelivery(truck);
+
+  expect(world.getRequests().findFor(task, "stone")).toBe(request);
+  expect(request.getDelivered()).toBe(10);
+});
+
+test("доставка не на склад уходит на любой склад с местом", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+  const hq = findBuilding(world, "hq");
+  const truck = world.getTrucks()[0]!;
+  truck.assignJob({
+    request: null,
+    type: "stone",
+    source: warehouse,
+    target: hq,
+    amount: 5,
+  });
+  truck.takeCargo("stone", 5);
+
+  expect(world.settleDelivery(truck)).toBe(true);
+  expect(world.getStore().getStore(warehouse)!.getAmount("stone")).toBe(
+    gameConfig.resources.starting.stone + 5
+  );
 });

@@ -96,6 +96,8 @@ export interface GameConfig {
     limit: number;
     speedPxPerSecond: number;
     truckCapacity: number;
+    truckLoadSeconds: number;
+    truckUnloadSeconds: number;
     hp: {
       tank: number;
       truck: number;
@@ -133,6 +135,7 @@ export interface GameConfig {
     mine: {
       amount: number;
       seconds: number;
+      bufferCapacity: number;
     };
     recipes: Partial<Record<ResourceType, Recipe>>;
   };
@@ -226,6 +229,8 @@ const gameConfig: GameConfig = {
     limit: 50,
     speedPxPerSecond: 200,
     truckCapacity: 50,
+    truckLoadSeconds: 1,
+    truckUnloadSeconds: 1,
     hp: {
       tank: 500,
       truck: 400,
@@ -318,6 +323,7 @@ const gameConfig: GameConfig = {
     mine: {
       amount: 1,
       seconds: 1,
+      bufferCapacity: 50,
     },
     recipes: {
       steel: { inputs: { iron_ore: 2 }, output: { steel: 1 }, seconds: 4 },

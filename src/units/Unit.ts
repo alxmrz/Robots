@@ -14,6 +14,9 @@ export interface UnitInfo {
   maxHp: number;
   destroyed: boolean;
   busy: boolean;
+  state?: string;
+  cargoType?: string;
+  cargoAmount?: number;
 }
 
 export interface UnitMap {

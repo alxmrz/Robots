@@ -12,6 +12,12 @@ const TRIANGLE_VERTICES = 3;
 const MIN_POLYGON_VERTICES = 3;
 const START_ANGLE = -Math.PI / 2;
 const LABEL_ORIGIN = 0.5;
+const UNIT_LABEL_OFFSET = 16;
+
+const UNIT_STATE_LABELS: Partial<Record<string, string>> = {
+  loading: "погрузка",
+  unloading: "выгрузка",
+};
 
 export interface DepositShape {
   setStrokeStyle(width: number, color: number): DepositShape;
@@ -58,6 +64,11 @@ interface BuildingObjects {
   label: TextLike;
 }
 
+interface UnitObjects {
+  shape: DepositShape;
+  label: TextLike | null;
+}
+
 const SHAPE_DRAWERS = new Map<string, string>([
   ["circle", "drawCircle"],
   ["square", "drawSquare"],
@@ -76,7 +87,7 @@ export default class SceneRenderer {
 
   buildings: Map<Building, BuildingObjects>;
 
-  units: Map<Unit, DepositShape>;
+  units: Map<Unit, UnitObjects>;
 
   selectedBuilding: Building | null;
 
@@ -87,7 +98,7 @@ export default class SceneRenderer {
     this.map = map;
     this.shapes = new Map<Deposit, DepositShape>();
     this.buildings = new Map<Building, BuildingObjects>();
-    this.units = new Map<Unit, DepositShape>();
+    this.units = new Map<Unit, UnitObjects>();
     this.selected = null;
     this.selectedBuilding = null;
     this.selectedUnit = null;
@@ -118,7 +129,11 @@ export default class SceneRenderer {
   }
 
   getUnitShape(unit: Unit): DepositShape | undefined {
-    return this.units.get(unit);
+    return this.units.get(unit)?.shape;
+  }
+
+  getUnitLabel(unit: Unit): TextLike | undefined {
+    return this.units.get(unit)?.label ?? undefined;
   }
 
   render(world?: GameWorld): void {
@@ -277,7 +292,19 @@ export default class SceneRenderer {
       .circle(point.getX(), point.getY(), radius, unitColor(unit))
       .setStrokeStyle(gameConfig.scene.buildings.strokeWidth, gameConfig.scene.buildings.strokeColor);
 
-    this.units.set(unit, shape);
+    this.units.set(unit, { shape, label: this.drawUnitLabel(unit, point, radius) });
+  }
+
+  drawUnitLabel(unit: Unit, point: Point, radius: number): TextLike | null {
+    const text = unitLabel(unit);
+
+    if (text === "") {
+      return null;
+    }
+
+    const y = point.getY() - radius - UNIT_LABEL_OFFSET;
+
+    return this.scene.add.text(point.getX(), y, text).setOrigin(LABEL_ORIGIN, LABEL_ORIGIN);
   }
 
   refresh(world: GameWorld): void {
@@ -295,12 +322,24 @@ export default class SceneRenderer {
     this.drawUnit(unit);
 
     const shape = this.getUnitShape(unit);
+    this.moveUnitShape(shape, unit.getPixelPosition());
+    this.updateUnitLabel(unit);
+  }
+
+  moveUnitShape(shape: DepositShape | undefined, point: Point): void {
     if (!shape?.setPosition) {
       return;
     }
 
-    const point = unit.getPixelPosition();
     shape.setPosition(point.getX(), point.getY());
+  }
+
+  updateUnitLabel(unit: Unit): void {
+    const label = this.getUnitLabel(unit);
+
+    if (label) {
+      label.setText(unitLabel(unit));
+    }
   }
 
   buildingPixels(building: Building): PixelRect {
@@ -390,6 +429,10 @@ function unitColor(unit: Unit): number {
   return unit.getType() === "truck"
     ? gameConfig.scene.units.truckColor
     : gameConfig.scene.units.builderColor;
+}
+
+function unitLabel(unit: Unit): string {
+  return UNIT_STATE_LABELS[unit.getInfo().state ?? ""] ?? "";
 }
 
 function depositRadius(): number {

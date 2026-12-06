@@ -63,18 +63,24 @@
   скорости, ресурсы, рецепты, лимиты, seed, стартовая зона, камера, вьюпорт).
 - `src/core/` — основа симуляции: `GameClock.ts` (пауза, скорости, игровое время),
   `Random.ts` (seeded RNG для генерации мира), `Point.ts` (пара координат с `equals`)
-  и `GameWorld.ts` (оркестратор: стартовая сцена, выдача задач, стройка, добыча).
+  и `GameWorld.ts` (оркестратор: стартовая сцена, заявки на перевозку, выдача задач,
+  стройка, добыча, логистика).
 - `src/buildings/` — здания: `BuildingType.ts` (8 типов), `BuildingDefinition.ts`
   (определение из конфига), `BuildingRegistry.ts` (реестр определений),
   `Building.ts` (footprint, HP, состояние, `getInfo`) и `BuildingPlacement.ts`
-  (правила размещения), `MineProduction.ts` (добыча рудника на склад).
+  (правила размещения), `MineProduction.ts` (добыча рудника в локальный буфер).
 - `src/construction/` — `ConstructionTask.ts` (смета, прогресс, ремонт),
   `ConstructionQueue.ts` (приоритет + FIFO) и `DebugDirector.ts` (таймерный постановщик
   задач вместо будущего планировщика).
-- `src/units/` — `Unit.ts` (позиция, HP, движение по пути) и `Builder.ts`
-  (занят/свободен, задача, работа на площадке).
+- `src/units/` — `Unit.ts` (позиция, HP, движение по пути), `Builder.ts`
+  (занят/свободен, задача, работа на площадке) и `Truck.ts` (рейс: состояния
+  `idle/to_pickup/loading/to_delivery/unloading`, груз, таймеры погрузки/выгрузки).
+- `src/logistics/` — перевозки: `RequestQueue.ts` (`LogisticsRequest` + `RequestQueue`:
+  приоритет, FIFO, резерв, доставка) и `Dispatcher.ts` (раздача рейсов, выбор источника
+  и приёмника, переходы грузовиков; контракт `LogisticsWorld`).
 - `src/economy/` — `ResourceType.ts`, `ResourceStore.ts` (ёмкость, добавление/списание) и
-  `WarehouseNetwork.ts` (отдельный запас на каждый склад, общие добыча и оплата по сети).
+  `WarehouseNetwork.ts` (отдельный запас на каждый склад; выбор источника и приёмника
+  делает `Dispatcher`).
 - `src/world/` — доменная модель карты: `Tile.ts` (клетка), `WorldMap.ts` (сетка 100 × 100,
   границы, занятость, месторождения, стартовая зона, здания), `Deposit.ts` (запас и добыча),
   `MapGenerator.ts` (seeded-генерация).

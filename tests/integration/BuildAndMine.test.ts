@@ -5,7 +5,7 @@ import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
 
 const TICK_MS = 500;
-const MAX_TICKS = 600;
+const MAX_TICKS = 3000;
 
 function makeWorld(): GameWorld {
   const map = new WorldMap();
@@ -28,7 +28,6 @@ function mineBuilding(world: GameWorld) {
 
 test("директор → стройка → добыча", function () {
   const world = makeWorld();
-  const stoneBefore = world.getStore().getTotal("stone");
 
   const built = runUntil(
     world,
@@ -39,7 +38,7 @@ test("директор → стройка → добыча", function () {
 
   const mined = runUntil(
     world,
-    () => world.getStore().getTotal("stone") > stoneBefore
+    () => world.getMines().some((mine) => mine.getBuffer().getAmount("stone") > 0)
   );
   expect(mined).toBe(true);
   expect(world.getBuilders().every((builder) => !builder.isBusy())).toBe(true);
@@ -48,8 +47,10 @@ test("директор → стройка → добыча", function () {
 test("нехватка ресурсов останавливает стройку", function () {
   const world = makeWorld();
   const store = world.getStore();
-  store.take("stone", store.getTotal("stone"));
-  store.take("steel", store.getTotal("steel"));
+  const warehouse = store.getWarehouses()[0]!;
+  const warehouseStore = store.getStore(warehouse)!;
+  warehouseStore.remove("stone", warehouseStore.getAmount("stone"));
+  warehouseStore.remove("steel", warehouseStore.getAmount("steel"));
 
   const ticks = Math.ceil((gameConfig.director.intervalMs * 2) / TICK_MS);
   for (let tick = 0; tick < ticks; tick += 1) {

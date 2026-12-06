@@ -84,6 +84,12 @@ test("добыча рудника — 1 единица в секунду", funct
   expect(gameConfig.production.mine.seconds).toBe(1);
 });
 
+test("время погрузки/выгрузки и буфер рудника", function () {
+  expect(gameConfig.units.truckLoadSeconds).toBe(1);
+  expect(gameConfig.units.truckUnloadSeconds).toBe(1);
+  expect(gameConfig.production.mine.bufferCapacity).toBe(50);
+});
+
 test("флаги зданий и директор", function () {
   expect(gameConfig.buildings.requiresDeposit).toEqual(["mine"]);
   expect(gameConfig.buildings.energySources).toEqual(["hq", "powerPlant"]);

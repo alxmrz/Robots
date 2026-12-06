@@ -1,29 +1,63 @@
 import gameConfig from "@app/config/gameConfig";
+import ResourceStore from "@app/economy/ResourceStore";
 import type Deposit from "@app/world/Deposit";
 import type Building from "@app/buildings/Building";
-import type WarehouseNetwork from "@app/economy/WarehouseNetwork";
-import type ResourceStore from "@app/economy/ResourceStore";
+import type { ResourceType } from "@app/economy/ResourceType";
 
 const MS_PER_SECOND = 1000;
 
+/**
+ * Рудник копит добычу в локальный буфер ограниченной ёмкости. Грузовики
+ * забирают его через `take`, а не склад: логистика решает, куда увезти.
+ */
 export default class MineProduction {
   private building: Building;
 
   private deposit: Deposit;
 
-  private warehouse: WarehouseNetwork;
+  private buffer: ResourceStore;
 
   private elapsedMs: number;
 
-  constructor(building: Building, deposit: Deposit, warehouse: WarehouseNetwork) {
+  constructor(
+    building: Building,
+    deposit: Deposit,
+    bufferCapacity: number = gameConfig.production.mine.bufferCapacity
+  ) {
     this.building = building;
     this.deposit = deposit;
-    this.warehouse = warehouse;
+    this.buffer = new ResourceStore(bufferCapacity);
     this.elapsedMs = 0;
   }
 
   getBuilding(): Building {
     return this.building;
+  }
+
+  getBuffer(): ResourceStore {
+    return this.buffer;
+  }
+
+  getResourceType(): ResourceType {
+    return this.deposit.getResourceType();
+  }
+
+  take(amount: number): number {
+    return this.takeFromBuffer(Math.max(0, amount));
+  }
+
+  takeFromBuffer(amount: number): number {
+    const type = this.getResourceType();
+    const taken = Math.min(amount, this.buffer.getAmount(type));
+
+    this.buffer.remove(type, taken);
+    this.unlockProduction();
+
+    return taken;
+  }
+
+  unlockProduction(): void {
+    this.elapsedMs = 0;
   }
 
   update(elapsedMs: number): void {
@@ -34,9 +68,21 @@ export default class MineProduction {
   }
 
   produceIntervals(): void {
-    while (this.isIntervalReady()) {
+    while (this.shouldProduce()) {
       this.elapsedMs -= this.intervalMs();
       this.produceOnce();
+    }
+
+    this.resetIfBlocked();
+  }
+
+  shouldProduce(): boolean {
+    return this.isIntervalReady() && this.canProduce();
+  }
+
+  resetIfBlocked(): void {
+    if (this.isIntervalReady() && !this.canProduce()) {
+      this.elapsedMs = 0;
     }
   }
 
@@ -48,27 +94,16 @@ export default class MineProduction {
     return this.elapsedMs >= this.intervalMs();
   }
 
+  canProduce(): boolean {
+    return this.nextTakeAmount() > 0 && this.buffer.canAdd(this.nextTakeAmount());
+  }
+
   intervalMs(): number {
     return gameConfig.production.mine.seconds * MS_PER_SECOND;
   }
 
   produceOnce(): void {
-    const amount = this.nextTakeAmount();
-    const store = this.targetStore(amount);
-
-    if (!store) {
-      return;
-    }
-
-    store.add(this.deposit.getResourceType(), this.deposit.take(amount));
-  }
-
-  targetStore(amount: number): ResourceStore | null {
-    if (amount <= 0) {
-      return null;
-    }
-
-    return this.warehouse.findStoreWithRoom(amount);
+    this.buffer.add(this.getResourceType(), this.deposit.take(this.nextTakeAmount()));
   }
 
   nextTakeAmount(): number {

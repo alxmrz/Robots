@@ -21,15 +21,39 @@ export default class ConstructionQueue {
   }
 
   next(): ConstructionTask | null {
-    const entry = this.entries.slice().sort(compareEntries).shift();
+    const entry = this.sortedEntries().shift();
 
     if (!entry) {
       return null;
     }
 
-    this.entries = this.entries.filter((candidate) => candidate !== entry);
+    this.removeEntry(entry);
 
     return entry.task;
+  }
+
+  nextReady(): ConstructionTask | null {
+    const entry = this.sortedEntries().find((candidate) => candidate.task.isReady());
+
+    if (!entry) {
+      return null;
+    }
+
+    this.removeEntry(entry);
+
+    return entry.task;
+  }
+
+  sortedEntries(): QueueEntry[] {
+    return this.entries.slice().sort(compareEntries);
+  }
+
+  removeEntry(entry: QueueEntry): void {
+    this.entries = this.entries.filter((candidate) => candidate !== entry);
+  }
+
+  list(): ConstructionTask[] {
+    return this.sortedEntries().map((entry) => entry.task);
   }
 
   remove(task: ConstructionTask): void {

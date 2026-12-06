@@ -78,3 +78,40 @@ test("remove отсутствующей задачи не падает", functio
 
   expect(() => queue.remove(buildTask())).not.toThrow();
 });
+
+test("nextReady пропускает неготовые", function () {
+  const queue = new ConstructionQueue();
+  const warehouse = buildTask("warehouse");
+  const factory = buildTask("factory");
+  warehouse.deliver("stone", 50);
+  warehouse.deliver("steel", 20);
+
+  queue.add(warehouse);
+  queue.add(factory);
+
+  expect(queue.nextReady()).toBe(warehouse);
+  expect(queue.nextReady()).toBeNull();
+  expect(queue.has(factory)).toBe(true);
+});
+
+test("list отдаёт задачи по порядку, не вынимая их", function () {
+  const queue = new ConstructionQueue();
+  const warehouse = buildTask("warehouse");
+  const factory = buildTask("factory");
+
+  queue.add(factory);
+  queue.add(warehouse);
+
+  expect(queue.list()).toEqual([warehouse, factory]);
+  expect(queue.size()).toBe(2);
+});
+
+test("list возвращает копию", function () {
+  const queue = new ConstructionQueue();
+  queue.add(buildTask());
+
+  const copy = queue.list();
+  copy.pop();
+
+  expect(queue.size()).toBe(1);
+});

@@ -49,58 +49,32 @@ test("запасы складов не смешиваются", function () {
   expect(second.getAmount("stone")).toBe(0);
 });
 
-test("добавление кладёт в первый склад со свободным местом", function () {
-  const { network, first, second } = makeNetwork();
-  first.add("stone", first.getCapacity() - 5);
+test("getWarehouses отдаёт здания-склады в порядке добавления", function () {
+  const network = new WarehouseNetwork();
+  const first = makeBuilding("warehouse", 1, 1);
+  const second = makeBuilding("warehouse", 5, 5);
 
-  expect(network.add("steel", 10)).toBe(true);
-  expect(first.getAmount("steel")).toBe(0);
-  expect(second.getAmount("steel")).toBe(10);
+  network.addWarehouse(first);
+  network.addWarehouse(second);
+
+  expect(network.getWarehouses()).toEqual([first, second]);
 });
 
-test("без свободного места добавление отклоняется", function () {
-  const { network, first, second } = makeNetwork();
-  first.add("stone", first.getCapacity());
-  second.add("stone", second.getCapacity());
+test("getWarehouses возвращает копию", function () {
+  const { network } = makeNetwork();
 
-  expect(network.add("steel", 1)).toBe(false);
-  expect(network.findStoreWithRoom(1)).toBeNull();
+  const copy = network.getWarehouses();
+  copy.pop();
+
+  expect(network.getWarehouses()).toHaveLength(2);
 });
 
-test("оплата списывает из складов по порядку", function () {
+test("getTotal суммирует по всем складам", function () {
   const { network, first, second } = makeNetwork();
-  first.add("stone", 3);
-  second.add("stone", 10);
-
-  expect(network.canAfford({ stone: 8 })).toBe(true);
-  network.pay({ stone: 8 });
-
-  expect(first.getAmount("stone")).toBe(0);
-  expect(second.getAmount("stone")).toBe(5);
-});
-
-test("нехватка хотя бы одного ресурса не даёт оплатить", function () {
-  const { network, first } = makeNetwork();
   first.add("stone", 10);
+  second.add("stone", 15);
 
-  expect(network.canAfford({ stone: 10, steel: 1 })).toBe(false);
-  expect(network.canAfford({ stone: 10 })).toBe(true);
+  expect(network.getTotal("stone")).toBe(25);
 });
 
-test("не заданный в смете ресурс считается нулевым", function () {
-  const { network, first } = makeNetwork();
-  first.add("stone", 10);
 
-  expect(network.canAfford({ stone: 10, steel: undefined })).toBe(true);
-  network.pay({ stone: 6, steel: undefined });
-
-  expect(network.getTotal("stone")).toBe(4);
-});
-
-test("списание возвращает недобранное количество", function () {
-  const { network, first } = makeNetwork();
-  first.add("stone", 4);
-
-  expect(network.take("stone", 10)).toBe(6);
-  expect(network.getTotal("stone")).toBe(0);
-});

@@ -9,9 +9,18 @@ import ConstructionQueue from "@app/construction/ConstructionQueue";
 import DebugDirector from "@app/construction/DebugDirector";
 import ConstructionTask from "@app/construction/ConstructionTask";
 import WarehouseNetwork from "@app/economy/WarehouseNetwork";
+import ResourceStore from "@app/economy/ResourceStore";
+import type { BuildingCost } from "@app/buildings/BuildingDefinition";
+import { costTypes } from "@app/buildings/BuildingDefinition";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
 import Unit from "@app/units/Unit";
 import Builder from "@app/units/Builder";
+import Truck from "@app/units/Truck";
+import type { TruckCargo, TruckJob } from "@app/units/Truck";
+import RequestQueue from "@app/logistics/RequestQueue";
+import type { LogisticsRequest } from "@app/logistics/RequestQueue";
+import Dispatcher from "@app/logistics/Dispatcher";
+import type { LogisticsWorld } from "@app/logistics/Dispatcher";
 import type { BuildingType } from "@app/buildings/BuildingType";
 import type WorldMap from "@app/world/WorldMap";
 
@@ -23,7 +32,7 @@ const NEIGHBOR_OFFSETS: [number, number][] = [
   [0, 1],
 ];
 
-export default class GameWorld {
+export default class GameWorld implements LogisticsWorld {
   private map: WorldMap;
 
   private store: WarehouseNetwork;
@@ -44,6 +53,12 @@ export default class GameWorld {
 
   private mines: MineProduction[];
 
+  private requests: RequestQueue;
+
+  private dispatcher: Dispatcher;
+
+  private trucks: Truck[];
+
   constructor(map: WorldMap) {
     this.map = map;
     this.store = new WarehouseNetwork();
@@ -54,6 +69,9 @@ export default class GameWorld {
     this.builders = [];
     this.units = [];
     this.mines = [];
+    this.trucks = [];
+    this.requests = new RequestQueue();
+    this.dispatcher = new Dispatcher(this.requests, this.store);
     this.director = new DebugDirector(this.queue, map, this.placement, this.registry);
     this.createStartScene();
   }
@@ -65,8 +83,12 @@ export default class GameWorld {
   }
 
   seedStore(): void {
-    this.store.add("stone", gameConfig.resources.starting.stone);
-    this.store.add("steel", gameConfig.resources.starting.steel);
+    this.store.getStores().forEach((store) => this.seedStoreWithStarting(store));
+  }
+
+  seedStoreWithStarting(store: ResourceStore): void {
+    store.add("stone", gameConfig.resources.starting.stone);
+    store.add("steel", gameConfig.resources.starting.steel);
   }
 
   placeStartingBuildings(): void {
@@ -119,7 +141,9 @@ export default class GameWorld {
 
   spawnTrucks(spot: Point): void {
     for (let index = 0; index < gameConfig.units.starting.truck; index += 1) {
-      this.units.push(new Unit("truck", this.map, spot));
+      const truck = new Truck(this.map, spot);
+      this.trucks.push(truck);
+      this.units.push(truck);
     }
   }
 
@@ -129,10 +153,27 @@ export default class GameWorld {
     }
 
     this.director.update(elapsedMs);
+    this.syncRequests();
+    this.dispatcher.update(this, this.trucks);
+    this.tickTrucks(elapsedMs);
     this.dispatchTasks();
     this.tickBuilders(elapsedMs);
     this.syncMines();
     this.tickMines(elapsedMs);
+  }
+
+  syncRequests(): void {
+    this.queue.list().forEach((task) => this.ensureTaskRequests(task));
+  }
+
+  ensureTaskRequests(task: ConstructionTask): void {
+    costTypes(task.getCost()).forEach((type) => {
+      const remaining = task.getRemaining(type);
+
+      if (remaining > 0) {
+        this.requests.ensure(task, type, remaining, task.getPriority());
+      }
+    });
   }
 
   dispatchTasks(): void {
@@ -144,7 +185,7 @@ export default class GameWorld {
   }
 
   dispatchTo(builder: Builder): void {
-    const task = this.queue.next();
+    const task = this.queue.nextReady();
 
     if (task) {
       this.tryDispatch(builder, task);
@@ -152,15 +193,6 @@ export default class GameWorld {
   }
 
   tryDispatch(builder: Builder, task: ConstructionTask): void {
-    if (!this.canAfford(task)) {
-      this.returnTask(task);
-      return;
-    }
-
-    this.dispatchTask(builder, task);
-  }
-
-  dispatchTask(builder: Builder, task: ConstructionTask): void {
     const approach = this.findApproach(task.getBuilding());
 
     if (!approach) {
@@ -183,8 +215,6 @@ export default class GameWorld {
   }
 
   startTask(builder: Builder, task: ConstructionTask, path: Point[]): void {
-    this.payForTask(task);
-    task.deliver();
     builder.assignTask(task);
     builder.setPath(path);
   }
@@ -235,8 +265,68 @@ export default class GameWorld {
 
   completeTask(builder: Builder, task: ConstructionTask): void {
     task.complete();
+    this.requests.removeFor(task);
     this.trackWarehouse(task.getBuilding());
     builder.clearTask();
+  }
+
+  tickTrucks(elapsedMs: number): void {
+    this.trucks.forEach((truck) => truck.update(elapsedMs));
+  }
+
+  settleDelivery(truck: Truck): boolean {
+    const job = truck.getJob();
+    const cargo = truck.getCargo();
+
+    return job && cargo ? this.settleJob(job, cargo) : false;
+  }
+
+  settleJob(job: TruckJob, cargo: TruckCargo): boolean {
+    return job.request ? this.deliverToTask(job, cargo) : this.deliverToStore(job, cargo);
+  }
+
+  deliverToTask(job: TruckJob, cargo: TruckCargo): boolean {
+    const task = this.resolveTaskFor(job.target);
+
+    if (!task) {
+      return false;
+    }
+
+    const accepted = task.deliver(cargo.type, cargo.amount);
+
+    this.settleRequest(job.request!, accepted);
+
+    return accepted > 0;
+  }
+
+  settleRequest(request: LogisticsRequest, accepted: number): void {
+    request.deliver(accepted);
+
+    if (request.getRemaining() === 0) {
+      this.requests.remove(request);
+    }
+  }
+
+  deliverToStore(job: TruckJob, cargo: TruckCargo): boolean {
+    return this.addTo(job.target, cargo) || this.addToAny(cargo);
+  }
+
+  addTo(building: Building, cargo: TruckCargo): boolean {
+    return this.store.getStore(building)?.add(cargo.type, cargo.amount) ?? false;
+  }
+
+  addToAny(cargo: TruckCargo): boolean {
+    return this.store
+      .getWarehouses()
+      .some((building) => this.addTo(building, cargo));
+  }
+
+  resolveTaskFor(building: Building): ConstructionTask | null {
+    const assigned = this.builders
+      .map((builder) => builder.getTask())
+      .find((task) => task?.getBuilding() === building);
+
+    return assigned ?? this.queue.list().find((task) => task.getBuilding() === building) ?? null;
   }
 
   trackWarehouse(building: Building): void {
@@ -267,7 +357,7 @@ export default class GameWorld {
     const deposit = this.map.getDepositAt(building.getX(), building.getY());
 
     if (deposit) {
-      this.mines.push(new MineProduction(building, deposit, this.store));
+      this.mines.push(new MineProduction(building, deposit));
     }
   }
 
@@ -304,19 +394,19 @@ export default class GameWorld {
     return null;
   }
 
-  canAfford(task: ConstructionTask): boolean {
-    return this.store.canAfford(task.getCost());
-  }
-
-  payForTask(task: ConstructionTask): void {
-    this.store.pay(task.getCost());
-  }
-
   getMap(): WorldMap {
     return this.map;
   }
 
+  getPathFinder(): PathFinder {
+    return this.pathFinder;
+  }
+
   getStore(): WarehouseNetwork {
+    return this.store;
+  }
+
+  getWarehouses(): WarehouseNetwork {
     return this.store;
   }
 
@@ -346,5 +436,21 @@ export default class GameWorld {
 
   getBuilders(): Builder[] {
     return this.builders.slice();
+  }
+
+  getMines(): MineProduction[] {
+    return this.mines.slice();
+  }
+
+  getTrucks(): Truck[] {
+    return this.trucks.slice();
+  }
+
+  getRequests(): RequestQueue {
+    return this.requests;
+  }
+
+  getDispatcher(): Dispatcher {
+    return this.dispatcher;
   }
 }
