@@ -72,8 +72,8 @@ test("стартовая сцена", function () {
   expect(warehouse.getY()).toBe(hq.getY());
   expect(warehouse.getState()).toBe("active");
 
-  expect(world.getStore().getTotal("stone")).toBe(250);
-  expect(world.getStore().getTotal("steel")).toBe(150);
+  expect(world.getStore().getTotal("stone")).toBe(350);
+  expect(world.getStore().getTotal("steel")).toBe(250);
   expect(world.getUnits()).toHaveLength(6);
   expect(world.getBuilders()).toHaveLength(4);
 });

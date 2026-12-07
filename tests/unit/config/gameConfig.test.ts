@@ -141,8 +141,8 @@ test("радиус и скорости батареи", function () {
 });
 
 test("стартовые провод и топливо", function () {
-  expect(gameConfig.resources.starting.wire).toBe(40);
-  expect(gameConfig.resources.starting.fuel).toBe(10);
+  expect(gameConfig.resources.starting.wire).toBe(140);
+  expect(gameConfig.resources.starting.fuel).toBe(110);
 });
 
 test("цвет зоны ЛЭП", function () {

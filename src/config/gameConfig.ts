@@ -206,10 +206,10 @@ const gameConfig: GameConfig = {
   },
   resources: {
     starting: {
-      stone: 250,
-      steel: 150,
-      wire: 40,
-      fuel: 10,
+      stone: 350,
+      steel: 250,
+      wire: 140,
+      fuel: 110,
     },
     visuals: {
       [ResourceType.STONE]: { shape: "circle", color: 0x9e9e9e },
