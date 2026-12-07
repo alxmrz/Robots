@@ -199,6 +199,15 @@
 - Жёсткий алгоритм; в будущем его можно заменить нейросетью без смены интерфейса
   планировщика.
 
+Известное ограничение (наблюдалось на seed 1, ~10 000 тиков): ЛЭП тянется к первому
+непокрытому потребителю в порядке карты, а не к ближайшему. Если этот потребитель
+дальше `planner.powerLineBudget` (40 клеток), цепочка не доходит, остаётся в
+`planned` и `EnergyNeed.hasUnfinishedLine` блокирует новые линии, пока её не
+достроят; смета линии размазывается по десяткам задач, провода и топлива не
+хватает, и поселение встаёт. Лечится выбором ближайшего непокрытого потребителя
+или достройкой линии частями по бюджету на следующих тактах — вынесено в
+«Открытые вопросы».
+
 ## 11. Режим бога (инструменты наблюдателя)
 
 Наблюдатель может вмешиваться в мир «снаружи», чтобы проверить, как ИИ реагирует на
@@ -265,17 +274,21 @@
 отладке.
 
 - `src/config/gameConfig.ts` — все константы MVP (мир, камера, экономика, здания,
-  директор, часы) и интерфейсы `GameConfig`, `ResourceVisual`, `WorldSize`,
+  планировщик, часы) и интерфейсы `GameConfig`, `ResourceVisual`, `WorldSize`,
   `BuildingVisual`, `UnitVisual`.
 - `src/core/` — `GameClock.ts` (пауза и скорость), `Random.ts` (seeded RNG),
   `Point.ts` (пара координат с `equals`), `GameWorld.ts` (стартовая расстановка,
   заявки на перевозку, выдача задач строителям, стройка/ремонт, добыча, производство,
-  оркестрация логистики, спавн юнитов).
+  оркестрация логистики, спавн юнитов, уборка разрушенного).
 - `src/buildings/` — `BuildingType.ts`, `BuildingDefinition.ts`, `BuildingRegistry.ts`,
   `Building.ts`, `BuildingPlacement.ts`, `MineProduction.ts` (добыча в локальный буфер).
-- `src/construction/` — `ConstructionTask.ts`, `ConstructionQueue.ts`, `DebugDirector.ts`
-  (демо-стройка, АЭС, линии до рудников и программа завода), `RoadPlanner.ts` (подъезд от
-  сети к новой площадке), `PowerLinePlanner.ts` (ортогональная цепочка ЛЭП от узла к цели).
+- `src/construction/` — `ConstructionTask.ts`, `ConstructionQueue.ts`, `RoadPlanner.ts`
+  (подъезд от сети к новой площадке), `PowerLinePlanner.ts` (ортогональная цепочка ЛЭП от
+  узла к цели).
+- `src/ai/` — планировщик: `Planner.ts` (такт 2 с, одно решение за такт), `PlanningWorld.ts`
+  (узкий контракт мира), `PlannerNeed.ts` (контракт потребности), `PlannerPlacement.ts`
+  (детерминированный поиск площадки и подъезд), потребности `RestorationNeed`, `EnergyNeed`,
+  `MiningNeed`, `RefiningNeed`, `StorageNeed`, `WorkforceNeed`.
 - `src/units/` — `Unit.ts`, `Builder.ts`, `Truck.ts` (рейс с резервированием груза).
 - `src/logistics/` — `RequestQueue.ts` (заявки, резерв, приоритет), `Dispatcher.ts`
   (выдача рейсов, выбор источника/приёмника, переходы грузовиков; источники предложения —
@@ -319,7 +332,7 @@ Phaser.Scene.update(delta)
        └─ GameClock.tick(delta)      // 0 на паузе/скорости 0/дельта ≤ 0
             └─ Level.advanceWorld(elapsed)
                  ├─ GameWorld.update(elapsed)
-                 │    ├─ DebugDirector.update(elapsed)   // ставит задачи по таймеру
+                 │    ├─ planner.update(elapsed)         // одно решение за такт
                  │    ├─ syncRequests()                  // заявки по недоставленной смете
                  │    ├─ dispatcher.update(this, trucks) // рейсы: спрос, затем предложение
                  │    ├─ tickTrucks(elapsed)             // движение, погрузка/выгрузка
@@ -340,12 +353,20 @@ Phaser.Scene.update(delta)
 
 | Подсистема | Ответственность | Ключевые взаимодействия | Инварианты |
 | --- | --- | --- | --- |
-| `GameWorld` | Оркестратор: стартовая сцена, выдача задач, стройка, добыча, производство, логистика, спавн юнитов | Вызывает директор, очередь, строителей, рудники, производителей, диспетчер; отдаёт снимки сцене | Порядок `update` фиксирован (15.1); входы производства списываются со склада, выход — в буфер производителя |
+| `GameWorld` | Оркестратор: стартовая сцена, выдача задач, стройка, добыча, производство, логистика, спавн юнитов | Вызывает планировщик, очередь, строителей, рудники, производителей, диспетчер; отдаёт снимки сцене | Порядок `update` фиксирован (15.1); входы производства списываются со склада, выход — в буфер производителя |
+| `Planner` | Такт 2 с: разбирает потребности в порядке ремонт → энергия → добыча → переработка → ёмкость → юниты; одно решение за такт | `PlanningWorld` (`GameWorld`), классы потребностей, `PlannerPlacement` | Решение принимает только при интервале и неполной очереди; порядок потребностей — физический порядок массива |
+| `PlannerPlacement` | Детерминированный поиск площадки и постановка задачи стройки с подъездом | `Planner`-потребности, `WorldMap`, `BuildingPlacement`, `BuildingRegistry`, `RoadPlanner` | Рудник — только на месторождение с запасом; прочие — рядом с сетью; обход по расстоянию до стартовой зоны, затем `y`, затем `x` |
 | `WorldMap` / `Tile` | Сетка 100 × 100, занятость, проходимость, месторождения, стартовая зона | `BuildingPlacement`, `PathFinder`, `Deposit`, `Unit` | Клетка здания занята; непроходима, если здание не объявлено в `buildings.passable` (дорога проходима, остальные — нет); месторождение не застраивается |
 | `PathFinder` | A* по четырём соседям со стоимостью клетки | `Dispatcher` строит пути грузовикам, `GameWorld` — строителям | Путь строится только между проходимыми клетками (`isPassable`), занятость не проверяется |
-| `ConstructionQueue` | Порядок задач: стройка раньше ремонта, приоритет, FIFO | `GameWorld.dispatchTasks`, `DebugDirector` | Задача покидает очередь при выдаче и возвращается при ошибке пути |
-| `RoadPlanner` | Подъезд к новой площадке: BFS от ближайшей дороги/здания до свободных клеток цели | `DebugDirector.place`, `GameWorld.planRoadTo`, `WorldMap`, `ConstructionQueue` | Путь — кратчайшая цепочка свободных клеток; для дороги и без пути — no-op; дублей нет |
-| `PowerLinePlanner` | Ортогональная цепочка ЛЭП от узла сети до клетки в радиусе цели | `DebugDirector`, `WorldMap`, `ConstructionQueue` | Останавливается на первой клетке, покрывающей цель радиусом; бюджет ограничивает число клеток; занятые клетки обходятся |
+| `ConstructionQueue` | Порядок задач: стройка раньше ремонта, приоритет, FIFO | `GameWorld.dispatchTasks`, `Planner` | Задача покидает очередь при выдаче и возвращается при ошибке пути |
+| `RoadPlanner` | Подъезд к новой площадке: BFS от ближайшей дороги/здания до свободных клеток цели | `PlannerPlacement.place`, `GameWorld.planRoadTo`, `WorldMap`, `ConstructionQueue` | Путь — кратчайшая цепочка свободных клеток; для дороги и без пути — no-op; дублей нет |
+| `PowerLinePlanner` | Ортогональная цепочка ЛЭП от узла сети до клетки в радиусе цели | `GameWorld.planPowerLinesTo`, `WorldMap`, `ConstructionQueue` | Останавливается на первой клетке, покрывающей цель радиусом; бюджет ограничивает число клеток; занятые клетки обходятся |
+| `RestorationNeed` | Ремонт повреждённого и восстановление разрушенного | `Planner`, `PlannerPlacement`, `ConstructionQueue`, `GameWorld.takePendingRebuild` | Ремонт уступает стройке; рудник восстанавливается на свободное месторождение; штаб не отстраивается |
+| `EnergyNeed` | АЭС по нехватке выработки и ЛЭП до непокрытого потребителя | `Planner`, `GameWorld.getPowerInfo`, `GameWorld.planPowerLinesTo` | Незавершённая линия и строящаяся АЭС останавливают постановку |
+| `MiningNeed` | Рудник под дефицит ресурса | `Planner`, `PlannerPlacement`, `Deposit` | Тип из `economy.minableResources`; исчерпанный и разрушенный рудник добычей не считается |
+| `RefiningNeed` | Завод, преобразователь и программа завода по сырью и порогам | `Planner`, `PlannerPlacement`, `GameWorld.getFactoryProgram` | Без дублей ключей и сверх `planner.programLimit` |
+| `StorageNeed` | Склад по заполнению ёмкости | `Planner`, `PlannerPlacement`, `GameWorld.canAfford` | Порог `planner.freeCapacityRatio`; строившийся склад останавливает дубль |
+| `WorkforceNeed` | Строитель и грузовик под нагрузку | `Planner`, `GameWorld.getPendingRequests` | Лимит юнитов; без дубля ключа |
 | `ConstructionTask` | Смета, доставленное, прогресс, ремонт | `GameWorld`, `Builder`, `Dispatcher` | `isReady` = доставлено не меньше сметы по каждому типу |
 | `Builder` / `Unit` | Позиция в пикселях и клетке, HP, путь, занятость, скорость по клетке | `GameWorld`, `SceneRenderer`, `WorldMap.getTravelMultiplier` | `isBusy` = есть задача или не `idle`; шаг тика = базовая скорость × множитель клетки под юнитом (`Tile.getSpeedMultiplier`, на дороге ×3) |
 | `Truck` | Рейс: состояния, груз, таймеры погрузки/выгрузки, скорость по клетке | `Dispatcher`, `GameWorld.settleDelivery`, `SceneRenderer` | Работа берётся только из `idle`; груз не больше ёмкости; скорость — то же правило клетки, что у `Unit` |
@@ -383,7 +404,7 @@ Phaser.Scene.update(delta)
 - Батарея не заряжается — `PowerNetwork.chargeSurplus` (выработка не больше спроса),
   `HqBattery.charge` (заряд у предела или нулевое время), `PowerNetwork.hasHeadquarters`.
 - ЛЭП не достроена — `PowerLinePlanner.search` (нет свободной цепочки до цели),
-  `GameWorld.syncRequests` (нет провода), `DebugDirector.planPowerLines` (бюджет или
+  `GameWorld.syncRequests` (нет провода), `GameWorld.planPowerLinesTo` (бюджет или
   нет узла сети).
 - Выход завода не уезжает — `GameWorld.getSupplies` (буфер не попал в источники),
   `Dispatcher.planSupply` (`getSupplyTypes` пуст), `Dispatcher.finishDelivery`
@@ -391,9 +412,12 @@ Phaser.Scene.update(delta)
 - Задача не стартует — `GameWorld.syncRequests` (заявки не созданы),
   `GameWorld.dispatchTasks` (`nextReady` пропускает неготовые), `ConstructionTask.isReady`.
 - Сцена не обновляется — `Level.advanceWorld`, `SceneRenderer.refresh`.
-- Появились ли задачи на дорогу — `DebugDirector.place` (вызов `RoadPlanner.plan`),
+- Появились ли задачи на дорогу — `PlannerPlacement.place` (вызов `RoadPlanner.plan`),
   `RoadPlanner.findRoadCells` (пустой путь = нет свободного подъезда),
   `ConstructionQueue.list` (дороги с приоритетом 4).
+- Планировщик не ставит задачи — `Planner.update` (интервал не истёк или очередь
+  полна), `Planner.evaluate` (порядок потребностей), `PlannerPlacement` (нет площадки),
+  `GameWorld.cleanupDestroyed` (разрушенное ещё не убрано).
 - Дорога не работает — `WorldMap.applyBuildingPassage` (вызывается только в
   `GameWorld.completeTask`), `Tile.isPassable`, `Tile.getSpeedMultiplier`.
 - Отладочный путь не рисуется — `GameWorld.recordPath` (вызывается из
@@ -404,6 +428,13 @@ Phaser.Scene.update(delta)
 
 Все вопросы, обсуждавшиеся на текущий момент, получили ответы и перенесены в
 основные разделы документа. Открытых вопросов нет.
+
+Открытый вопрос после приёмки этапа 7: **достройка ЛЭП при тупике.** Текущее правило
+(линия только до первого непокрытого потребителя, бюджет 40 клеток) упирается в
+тупик, когда потребитель стоит дальше бюджета (см. раздел 10). Варианты: выбирать
+ближайшего непокрытого потребителя либо достраивать линию частями по бюджету на
+последующих тактах. Решение меняет `EnergyNeed`/`GameWorld.planPowerLinesTo` и
+покрывается отдельными тестами.
 
 Кандидаты на будущее (не блокируют MVP):
 

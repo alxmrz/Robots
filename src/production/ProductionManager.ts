@@ -66,6 +66,16 @@ export default class ProductionManager {
     return producer ? producer.getInfo() : null;
   }
 
+  public getProgramKeys(building: Building): ProductionOrderKey[] {
+    const producer = this.producers.get(building);
+
+    return producer instanceof FactoryProduction ? producer.getProgramKeys() : [];
+  }
+
+  public forget(building: Building): void {
+    this.producers.delete(building);
+  }
+
   public getSupplies(): Producer[] {
     return this.tickables().filter((producer) => producer.isActive());
   }

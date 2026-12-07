@@ -103,13 +103,27 @@ test("клетки стартовых зданий заняты", function () {
 
 test("тик идёт на паузе только по elapsed", function () {
   const world = makeWorld();
+  const map = world.getMap();
+  map.addDeposit(new Deposit("iron_ore", 600, [new Point(40, 40)]));
   const initial = world.getBuildings().length;
 
   world.update(0);
   expect(world.getBuildings()).toHaveLength(initial);
 
-  world.update(gameConfig.director.intervalMs);
+  world.update(gameConfig.planner.intervalMs);
   expect(world.getBuildings().length).toBeGreaterThan(initial);
+});
+
+test("планировщик вместо директора", function () {
+  const world = makeWorld();
+  world.getMap().addDeposit(new Deposit("iron_ore", 600, [new Point(40, 40)]));
+
+  world.update(gameConfig.planner.intervalMs);
+  world.update(gameConfig.planner.intervalMs);
+
+  const mine = world.getBuildings().find((building) => building.getType() === "mine");
+  expect(mine).toBeDefined();
+  expect(world.getQueue().size()).toBeGreaterThan(0);
 });
 
 test("выдача задачи свободному строителю", function () {
@@ -909,6 +923,146 @@ test("производство получает питание из сети", f
   world.update(POWER_SECOND_MS);
 
   expect(world.getProductionInfo(factory)!.current).toBe("сталь");
+});
+
+test("площадка ЛЭП через мир", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+  const plant = world.addActiveBuilding("powerPlant", new Point(hq.getX() + hq.getWidth() + 2, hq.getY()));
+  const mine = world.addActiveBuilding("mine", new Point(hq.getX(), hq.getY() + 8));
+
+  const planned = world.planPowerLinesTo(mine);
+
+  expect(planned).toBe(true);
+  expect(world.getQueue().size()).toBeGreaterThan(0);
+  expect(world.getBuildings().some((building) => building.getType() === "powerLine")).toBe(true);
+  expect(plant.getState()).toBe("active");
+});
+
+test("без узла сети ЛЭП не планируется", function () {
+  const world = makeWorld();
+  world.getBuildings()
+    .filter((building) => building.getDefinition().isEnergySource())
+    .forEach((building) => building.setState("destroyed"));
+  const mine = world.addActiveBuilding("mine", new Point(20, 20));
+
+  expect(world.planPowerLinesTo(mine)).toBe(false);
+});
+
+test("невыполненные заявки", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  world.getQueue().add(task);
+  world.syncRequests();
+
+  expect(world.getPendingRequests()).toBe(2);
+
+  const request = world.getRequests().findFor(task, "stone")!;
+  world.getRequests().remove(request);
+  world.getRequests().remove(world.getRequests().findFor(task, "steel")!);
+
+  expect(world.getPendingRequests()).toBe(0);
+});
+
+test("ключи программы завода через мир", function () {
+  const world = makeWorld();
+  const factory = world.addActiveBuilding("factory", new Point(30, 30));
+  world.syncProduction();
+  world.addProductionOrder(factory, "steel");
+
+  expect(world.getFactoryProgram(factory)).toEqual(["steel"]);
+});
+
+test("getDeposits отдаёт месторождения карты", function () {
+  const world = makeWorld();
+  world.getMap().addDeposit(new Deposit("stone", 600, [new Point(40, 40)]));
+
+  expect(world.getDeposits()).toHaveLength(1);
+});
+
+test("склад и платежеспособность через мир", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+  const store = world.getStore().getStore(warehouse)!;
+
+  expect(world.getStorageTotal("stone")).toBe(gameConfig.resources.starting.stone);
+  expect(world.getStorageCapacity()).toBe(gameConfig.economy.storageCapacity);
+  expect(world.getStorageFree()).toBe(
+    gameConfig.economy.storageCapacity - store.getUsed()
+  );
+  expect(world.canAfford({ stone: gameConfig.resources.starting.stone })).toBe(true);
+  expect(world.canAfford({ stone: gameConfig.resources.starting.stone + 1 })).toBe(false);
+  expect(world.getPlacement()).toBeDefined();
+});
+
+test("очистка разрушенного", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+  const task = plannedWarehouse(world);
+  world.getQueue().add(task);
+  world.syncRequests();
+  warehouse.damage(warehouse.getMaxHp());
+
+  world.cleanupDestroyed();
+
+  expect(world.getBuildings()).not.toContain(warehouse);
+  expect(world.getStore().hasStore(warehouse)).toBe(false);
+  expect(world.getMap().isFree(warehouse.getX(), warehouse.getY())).toBe(true);
+  expect(world.getRequests().size()).toBe(2);
+});
+
+test("очистка снимает задачи разрушенного", function () {
+  const world = makeWorld();
+  const factory = world.addActiveBuilding("factory", new Point(30, 30));
+  const task = ConstructionTask.forRepair(factory);
+  world.getQueue().add(task);
+  world.syncRequests();
+  const builder = world.getBuilders()[0]!;
+  builder.assignTask(task);
+  factory.damage(factory.getMaxHp());
+
+  world.cleanupDestroyed();
+
+  expect(world.getQueue().isEmpty()).toBe(true);
+  expect(world.getRequests().isEmpty()).toBe(true);
+  expect(builder.getTask()).toBeNull();
+});
+
+test("тип разрушенного ждёт восстановления", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+  warehouse.damage(warehouse.getMaxHp());
+
+  world.cleanupDestroyed();
+
+  expect(world.takePendingRebuild()).toBe("warehouse");
+  expect(world.takePendingRebuild()).toBeNull();
+});
+
+test("штаб не попадает в восстановление", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+  hq.damage(hq.getMaxHp());
+
+  world.cleanupDestroyed();
+
+  expect(world.takePendingRebuild()).toBeNull();
+});
+
+test("уборка до планировщика", function () {
+  const world = makeWorld();
+  world.getMap().addDeposit(new Deposit("iron_ore", 600, [new Point(40, 40)]));
+  const mine = world.addActiveBuilding("mine", new Point(40, 40));
+  mine.damage(mine.getMaxHp());
+  const planner = (world as unknown as { planner: { update: (elapsedMs: number) => void } }).planner;
+  const cleanup = jest.spyOn(world, "cleanupDestroyed");
+  const update = jest.spyOn(planner, "update");
+
+  world.update(gameConfig.planner.intervalMs);
+
+  expect(cleanup.mock.invocationCallOrder[0]).toBeLessThan(
+    update.mock.invocationCallOrder[0]!
+  );
 });
 
 test("getPower отдаёт сеть с батареей штаба", function () {

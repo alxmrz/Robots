@@ -7,6 +7,7 @@ import type { UnitType } from "@app/units/Unit";
 import type {
   ProductionInfo,
   ProductionOrder,
+  ProductionOrderKey,
   UnitOrder,
 } from "@app/production/ProductionOrder";
 import { isUnitOrder } from "@app/production/ProductionOrder";
@@ -251,6 +252,10 @@ export default abstract class Producer {
 
   private queueLabels(): string[] {
     return this.queueOrders().map((order) => order.label);
+  }
+
+  public getCurrentKey(): ProductionOrderKey | null {
+    return this.current ? this.current.key : null;
   }
 
   protected queueOrders(): ProductionOrder[] {

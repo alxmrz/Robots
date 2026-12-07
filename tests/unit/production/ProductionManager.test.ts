@@ -108,3 +108,43 @@ test("менеджер без зданий пуст", function () {
 
   expect(manager.getSupplies()).toHaveLength(0);
 });
+
+test("ключи программы завода", function () {
+  const manager = makeManager();
+  const factory = makeBuilding("factory");
+  manager.syncActive([factory]);
+  manager.addOrder(factory, "steel");
+  manager.addOrder(factory, "wire");
+
+  expect(manager.getProgramKeys(factory)).toEqual(["steel", "wire"]);
+});
+
+test("ключи программы текущего заказа", function () {
+  const world = makeStubWorld({ stock: { iron_ore: 10 } });
+  const manager = new ProductionManager(world);
+  const factory = makeBuilding("factory");
+  manager.syncActive([factory]);
+  manager.addOrder(factory, "steel");
+  manager.update(1);
+
+  expect(manager.getProgramKeys(factory)).toEqual(["steel"]);
+});
+
+test("ключи программы не-завода пусты", function () {
+  const manager = makeManager();
+  const converter = makeBuilding("converter");
+  manager.syncActive([converter]);
+
+  expect(manager.getProgramKeys(converter)).toEqual([]);
+});
+
+test("разрушенный производитель забыт", function () {
+  const manager = makeManager();
+  const factory = makeBuilding("factory");
+  manager.syncActive([factory]);
+
+  manager.forget(factory);
+
+  expect(manager.getInfo(factory)).toBeNull();
+  expect(manager.getSupplies()).toEqual([]);
+});

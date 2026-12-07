@@ -8,26 +8,26 @@ const TICK_MS = 500;
 const MAX_TICKS = 8000;
 const LINE = new Point(20, 20);
 
-interface DirectorLike {
+interface PlannerLike {
   update(elapsedMs: number): void;
 }
 
 function makeWorld(): GameWorld {
   const world = new GameWorld(new WorldMap());
 
-  disableDirector(world);
+  disablePlanner(world);
 
   return world;
 }
 
 /**
- * Интеграционные сценарии проверяют энергосеть, а не сценарного директора:
- * его демо-стройка отнимала бы ресурсы под сметы и мешала расстановке.
+ * Интеграционные сценарии проверяют энергосеть, а не планировщика:
+ * его постановки отнимали бы ресурсы под сметы и мешали расстановке.
  */
-function disableDirector(world: GameWorld): void {
-  const director = (world as unknown as { director: DirectorLike }).director;
+function disablePlanner(world: GameWorld): void {
+  const planner = (world as unknown as { planner: PlannerLike }).planner;
 
-  director.update = () => undefined;
+  planner.update = () => undefined;
 }
 
 function runUntil(world: GameWorld, predicate: () => boolean): boolean {

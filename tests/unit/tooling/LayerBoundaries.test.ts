@@ -5,6 +5,7 @@ const ROOT = path.resolve(__dirname, "../../..");
 const SOURCE_ROOT = path.join(ROOT, "src");
 
 const DOMAIN_DIRECTORIES = [
+  "ai",
   "buildings",
   "config",
   "construction",

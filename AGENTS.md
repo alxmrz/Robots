@@ -79,8 +79,13 @@
   `Building.ts` (footprint, HP, состояние, `getInfo`) и `BuildingPlacement.ts`
   (правила размещения), `MineProduction.ts` (добыча рудника в локальный буфер).
 - `src/construction/` — `ConstructionTask.ts` (смета, прогресс, ремонт),
-  `ConstructionQueue.ts` (приоритет + FIFO) и `DebugDirector.ts` (таймерный постановщик
-  задач вместо будущего планировщика: демо-стройка и программа завода).
+  `ConstructionQueue.ts` (приоритет + FIFO), `RoadPlanner.ts` (подъезд к новой
+  площадке) и `PowerLinePlanner.ts` (ортогональная цепочка ЛЭП).
+- `src/ai/` — планировщик: `Planner.ts` (такт `planner.intervalMs`, одно решение за
+  такт), `PlanningWorld.ts` (узкий контракт мира, его реализует `GameWorld`),
+  `PlannerNeed.ts` (контракт потребности), `PlannerPlacement.ts` (детерминированный
+  поиск площадки и подъезд) и потребности `RestorationNeed`, `EnergyNeed`,
+  `MiningNeed`, `RefiningNeed`, `StorageNeed`, `WorkforceNeed`.
 - `src/units/` — `Unit.ts` (позиция, HP, движение по пути), `Builder.ts`
   (занят/свободен, задача, работа на площадке) и `Truck.ts` (рейс: состояния
   `idle/to_pickup/loading/to_delivery/unloading`, груз, таймеры погрузки/выгрузки).

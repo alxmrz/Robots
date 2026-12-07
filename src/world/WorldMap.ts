@@ -189,6 +189,15 @@ export default class WorldMap {
     return this.buildings.slice();
   }
 
+  public removeBuilding(building: Building): void {
+    this.buildings = this.buildings.filter((candidate) => candidate !== building);
+    building.getCells().forEach((cell) => this.releaseCell(cell));
+  }
+
+  private releaseCell(cell: Point): void {
+    this.getTile(cell.getX(), cell.getY())?.releaseBuilding();
+  }
+
   public applyBuildingPassage(building: Building): void {
     if (!building.getDefinition().isPassable()) {
       return;

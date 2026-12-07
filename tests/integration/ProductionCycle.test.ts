@@ -9,27 +9,27 @@ import { powerEveryBuilding } from "../helpers/power";
 const TICK_MS = 100;
 const MAX_TICKS = 8000;
 
-interface DirectorLike {
+interface PlannerLike {
   update(elapsedMs: number): void;
 }
 
 function makeWorld(): GameWorld {
   const world = new GameWorld(new WorldMap());
 
-  disableDirector(world);
+  disablePlanner(world);
   powerEveryBuilding(world);
 
   return world;
 }
 
 /**
- * Интеграционные сценарии проверяют цепочку производства, а не сценарного
- * директора: его демо-стройка только отнимала бы сталь под сметы.
+ * Интеграционные сценарии проверяют цепочку производства, а не планировщика:
+ * его постановки только отнимали бы сталь под сметы.
  */
-function disableDirector(world: GameWorld): void {
-  const director = (world as unknown as { director: DirectorLike }).director;
+function disablePlanner(world: GameWorld): void {
+  const planner = (world as unknown as { planner: PlannerLike }).planner;
 
-  director.update = () => undefined;
+  planner.update = () => undefined;
 }
 
 function runUntil(world: GameWorld, predicate: () => boolean): boolean {

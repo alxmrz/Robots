@@ -33,6 +33,13 @@ export default class FactoryProduction extends Producer {
     return this.program;
   }
 
+  public getProgramKeys(): ProductionOrderKey[] {
+    const current = this.getCurrentKey();
+    const queued = this.queueOrders().map((order) => order.key);
+
+    return current ? [current, ...queued] : queued;
+  }
+
   protected nextOrder(): ProductionOrder | null {
     return this.program.peek();
   }

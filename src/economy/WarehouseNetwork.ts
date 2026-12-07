@@ -23,6 +23,10 @@ export default class WarehouseNetwork {
     return store;
   }
 
+  public removeWarehouse(building: Building): void {
+    this.stores.delete(building);
+  }
+
   public getStore(building: Building): ResourceStore | null {
     return this.stores.get(building) ?? null;
   }

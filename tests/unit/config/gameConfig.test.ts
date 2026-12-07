@@ -109,25 +109,29 @@ test("ёмкость буфера завода", function () {
   expect(gameConfig.production.converter.bufferCapacity).toBe(50);
 });
 
-test("флаги зданий и директор", function () {
+test("флаги зданий", function () {
   expect(gameConfig.buildings.requiresDeposit).toEqual(["mine"]);
   expect(gameConfig.buildings.energySources).toEqual(["hq", "powerPlant"]);
   expect(gameConfig.buildings.passable).toEqual(["road", "powerLine"]);
-  expect(gameConfig.director.intervalMs).toBe(5000);
-  expect(gameConfig.director.buildings).toEqual([
-    "mine",
-    "warehouse",
-    "factory",
-    "converter",
-    "powerPlant",
-  ]);
-  expect(gameConfig.director.mining).toEqual(["iron_ore", "copper_ore", "uranium_ore"]);
-  expect(gameConfig.director.program.factory).toEqual(["steel", "wire", "builder", "truck"]);
   expect(typeof gameConfig.scene.buildings.defaultColor).toBe("number");
   expect(typeof gameConfig.scene.buildings.strokeWidth).toBe("number");
   expect(typeof gameConfig.scene.units.radius).toBe("number");
   expect(typeof gameConfig.scene.units.builderColor).toBe("number");
   expect(typeof gameConfig.scene.units.truckColor).toBe("number");
+});
+
+test("секции директора нет", function () {
+  expect("director" in gameConfig).toBe(false);
+});
+
+test("числа планировщика", function () {
+  expect(gameConfig.planner.intervalMs).toBe(2000);
+  expect(gameConfig.planner.queueLimit).toBe(10);
+  expect(gameConfig.planner.programLimit).toBe(3);
+  expect(gameConfig.planner.resourceThreshold).toBe(100);
+  expect(gameConfig.planner.freeCapacityRatio).toBe(0.2);
+  expect(gameConfig.planner.freeBuildersMinimum).toBe(2);
+  expect(gameConfig.planner.powerLineBudget).toBe(40);
 });
 
 test("радиус и скорости батареи", function () {

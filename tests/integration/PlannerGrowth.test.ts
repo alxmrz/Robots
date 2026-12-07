@@ -1,0 +1,142 @@
+import GameWorld from "@app/core/GameWorld";
+import WorldMap from "@app/world/WorldMap";
+import Deposit from "@app/world/Deposit";
+import Point from "@app/core/Point";
+import gameConfig from "@app/config/gameConfig";
+import { powerEveryBuilding } from "../helpers/power";
+
+const TICK_MS = 500;
+const MAX_TICKS = 3000;
+const MINED_RESOURCE = "iron_ore";
+
+function makeWorld(): GameWorld {
+  const map = new WorldMap();
+  map.addDeposit(
+    new Deposit(MINED_RESOURCE, 600, [new Point(40, 40), new Point(41, 40)])
+  );
+  const world = new GameWorld(map);
+
+  powerEveryBuilding(world);
+
+  return world;
+}
+
+function makeUnpoweredWorld(): GameWorld {
+  const map = new WorldMap();
+  map.addDeposit(new Deposit(MINED_RESOURCE, 600, [new Point(40, 40)]));
+
+  return new GameWorld(map);
+}
+
+function runUntil(world: GameWorld, predicate: () => boolean): boolean {
+  for (let tick = 0; tick < MAX_TICKS && !predicate(); tick += 1) {
+    world.update(TICK_MS);
+  }
+
+  return predicate();
+}
+
+test("планировщик ставит АЭС и ЛЭП", function () {
+  const world = makeUnpoweredWorld();
+
+  const planned = runUntil(world, () => hasPowerPlant(world) && hasLine(world));
+
+  expect(planned).toBe(true);
+});
+
+function hasPowerPlant(world: GameWorld): boolean {
+  return world.getBuildings().some((building) => building.getType() === "powerPlant");
+}
+
+function hasLine(world: GameWorld): boolean {
+  return world.getBuildings().some((building) => building.getType() === "powerLine");
+}
+
+function mineBuilding(world: GameWorld) {
+  return world.getBuildings().find((building) => building.getType() === "mine") ?? null;
+}
+
+test("планировщик строит рудник и добыча идёт", function () {
+  const world = makeWorld();
+
+  const built = runUntil(world, () => mineBuilding(world)?.getState() === "active");
+  expect(built).toBe(true);
+  expect(world.getBuildings().some((building) => building.getType() === "warehouse")).toBe(true);
+
+  const mined = runUntil(
+    world,
+    () =>
+      world
+        .getMines()
+        .some((mine) => mine.getBuffer().getAmount(MINED_RESOURCE) > 0)
+  );
+  expect(mined).toBe(true);
+  expect(world.getBuildings().some((building) => building.getType() === "road")).toBe(true);
+  expect(mineBuilding(world)!.getState()).toBe("active");
+});
+
+test("два мира — одинаковые задачи", function () {
+  const first = makeWorld();
+  const second = makeWorld();
+
+  [first, second].forEach((world) => {
+    for (let tick = 0; tick < 20; tick += 1) {
+      world.update(TICK_MS);
+    }
+  });
+
+  expect(taskSignatures(first)).toEqual(taskSignatures(second));
+  expect(buildingSignatures(first)).toEqual(buildingSignatures(second));
+});
+
+function taskSignatures(world: GameWorld): string[] {
+  return world
+    .getQueue()
+    .list()
+    .map((task) => `${task.getKind()}:${task.getBuilding().getType()}:${task.getBuilding().getX()},${task.getBuilding().getY()}`);
+}
+
+function buildingSignatures(world: GameWorld): string[] {
+  return world
+    .getBuildings()
+    .map((building) => `${building.getType()}:${building.getX()},${building.getY()}`);
+}
+
+test("планировщик ставит дубль только после исчерпания", function () {
+  const world = makeUnpoweredWorld();
+
+  world.update(gameConfig.planner.intervalMs);
+  world.update(gameConfig.planner.intervalMs);
+  const mines = world.getBuildings().filter((building) => building.getType() === "mine");
+  expect(mines).toHaveLength(1);
+});
+
+test("разрушенное восстанавливается", function () {
+  const world = makeWorld();
+  const built = runUntil(world, () => mineBuilding(world) !== null);
+  expect(built).toBe(true);
+
+  const mine = mineBuilding(world)!;
+  mine.damage(mine.getMaxHp());
+  world.update(TICK_MS);
+
+  const rebuilt = runUntil(
+    world,
+    () => world.getBuildings().filter((building) => building.getType() === "mine").length > 0
+  );
+  expect(rebuilt).toBe(true);
+  expect(world.getBuildings()).not.toContain(mine);
+});
+
+function repairs(world: GameWorld): number {
+  return world.getQueue().list().filter((task) => task.getKind() === "repair").length;
+}
+
+test("повреждённое здание получает ремонт", function () {
+  const world = makeWorld();
+  const warehouse = world.getBuildings().find((building) => building.getType() === "warehouse")!;
+  warehouse.damage(100);
+  world.update(gameConfig.planner.intervalMs);
+
+  expect(repairs(world)).toBeGreaterThan(0);
+});

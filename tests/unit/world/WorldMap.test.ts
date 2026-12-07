@@ -270,3 +270,46 @@ test("addBuilding игнорирует клетки за границей", func
   expect(map.getBuildingAt(99, 99)).toBe(building);
   expect(map.isFree(0, 0)).toBe(true);
 });
+
+test("удаление здания освобождает клетки", function () {
+  const map = makeMap();
+  const building = makeBuilding("warehouse", 10, 10);
+  map.addBuilding(building);
+
+  map.removeBuilding(building);
+
+  expect(map.getBuildings()).toEqual([]);
+  expect(map.isFree(10, 10)).toBe(true);
+  expect(map.isFree(11, 11)).toBe(true);
+  expect(map.isPassable(10, 10)).toBe(true);
+  expect(map.getBuildingAt(10, 10)).toBeNull();
+});
+
+test("клетка месторождения остаётся занятой", function () {
+  const map = makeMap();
+  const deposit = new Deposit("iron_ore", 600, [new Point(20, 20)]);
+  map.addDeposit(deposit);
+  const mine = makeBuilding("mine", 20, 20);
+  map.addBuilding(mine);
+
+  map.removeBuilding(mine);
+
+  expect(map.isFree(20, 20)).toBe(false);
+  expect(map.isPassable(20, 20)).toBe(false);
+  expect(map.getBuildingAt(20, 20)).toBeNull();
+  expect(map.getDepositAt(20, 20)).toBe(deposit);
+});
+
+test("удаление дороги сбрасывает стоимость и скорость", function () {
+  const map = makeMap();
+  const road = makeBuilding("road", 12, 12);
+  map.addBuilding(road);
+  map.applyBuildingPassage(road);
+
+  map.removeBuilding(road);
+
+  const tile = tileAt(map, 12, 12);
+  expect(tile.getCost()).toBe(gameConfig.world.defaultTileCost);
+  expect(tile.getSpeedMultiplier()).toBe(1);
+  expect(map.isPassable(12, 12)).toBe(true);
+});

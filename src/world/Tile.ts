@@ -91,6 +91,20 @@ export default class Tile {
     this.building = building;
   }
 
+  /**
+   * Освобождает клетку от разрушенного здания. Занятость переходит к
+   * месторождению, если оно здесь есть: иначе снесённый рудник оставил бы
+   * непроходимую клетку. Стоимость и множитель скорости возвращаются к
+   * значениям пустой клетки.
+   */
+  public releaseBuilding(): void {
+    this.building = null;
+    this.occupied = this.deposit !== null;
+    this.passable = this.deposit === null;
+    this.cost = gameConfig.world.defaultTileCost;
+    this.speedMultiplier = 1;
+  }
+
   public hasBuilding(): boolean {
     return this.building !== null;
   }

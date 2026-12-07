@@ -162,16 +162,12 @@ export interface GameConfig {
   };
   planner: {
     intervalMs: number;
-  };
-  director: {
-    intervalMs: number;
-    buildings: string[];
-    mining: string[];
-    powerLines: boolean;
+    queueLimit: number;
+    programLimit: number;
+    resourceThreshold: number;
+    freeCapacityRatio: number;
+    freeBuildersMinimum: number;
     powerLineBudget: number;
-    program: {
-      factory: string[];
-    };
   };
   clock: {
     defaultSpeed: number;
@@ -380,16 +376,12 @@ const gameConfig: GameConfig = {
   },
   planner: {
     intervalMs: 2000,
-  },
-  director: {
-    intervalMs: 5000,
-    buildings: ["mine", "warehouse", "factory", "converter", "powerPlant"],
-    mining: ["iron_ore", "copper_ore", "uranium_ore"],
-    powerLines: true,
+    queueLimit: 10,
+    programLimit: 3,
+    resourceThreshold: 100,
+    freeCapacityRatio: 0.2,
+    freeBuildersMinimum: 2,
     powerLineBudget: 40,
-    program: {
-      factory: ["steel", "wire", "builder", "truck"],
-    },
   },
   clock: {
     defaultSpeed: 1,

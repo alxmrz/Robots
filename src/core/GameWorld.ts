@@ -6,13 +6,24 @@ import BuildingRegistry from "@app/buildings/BuildingRegistry";
 import BuildingPlacement from "@app/buildings/BuildingPlacement";
 import MineProduction from "@app/buildings/MineProduction";
 import ConstructionQueue from "@app/construction/ConstructionQueue";
-import DebugDirector from "@app/construction/DebugDirector";
 import type ConstructionTask from "@app/construction/ConstructionTask";
 import RoadPlanner from "@app/construction/RoadPlanner";
+import PowerLinePlanner from "@app/construction/PowerLinePlanner";
+import Planner from "@app/ai/Planner";
+import PlannerPlacement from "@app/ai/PlannerPlacement";
+import MiningNeed from "@app/ai/MiningNeed";
+import EnergyNeed from "@app/ai/EnergyNeed";
+import RefiningNeed from "@app/ai/RefiningNeed";
+import StorageNeed from "@app/ai/StorageNeed";
+import WorkforceNeed from "@app/ai/WorkforceNeed";
+import RestorationNeed from "@app/ai/RestorationNeed";
+import type { PlanningWorld } from "@app/ai/PlanningWorld";
 import WarehouseNetwork from "@app/economy/WarehouseNetwork";
 import type ResourceStore from "@app/economy/ResourceStore";
 import { costTypes } from "@app/buildings/BuildingDefinition";
+import type { BuildingCost } from "@app/buildings/BuildingDefinition";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
+import type { ResourceType } from "@app/economy/ResourceType";
 import type Unit from "@app/units/Unit";
 import Builder from "@app/units/Builder";
 import Truck from "@app/units/Truck";
@@ -23,6 +34,7 @@ import Dispatcher from "@app/logistics/Dispatcher";
 import type { LogisticsWorld } from "@app/logistics/Dispatcher";
 import type { BuildingType } from "@app/buildings/BuildingType";
 import type WorldMap from "@app/world/WorldMap";
+import type Deposit from "@app/world/Deposit";
 import ProductionManager from "@app/production/ProductionManager";
 import type { ProductionWorld } from "@app/production/Producer";
 import type { ProductionOrderKey } from "@app/production/ProductionOrder";
@@ -38,6 +50,7 @@ import type { PowerWorld } from "@app/energy/PowerNetwork";
 
 const UNIT_SPAWN_OFFSET = 3;
 const ROAD_BUILDING_TYPE = "road";
+const HEADQUARTERS_TYPE: BuildingType = "hq";
 const NEIGHBOR_OFFSETS: [number, number][] = [
   [-1, 0],
   [1, 0],
@@ -50,7 +63,9 @@ export interface PathTrace {
   roadFlags: boolean[];
 }
 
-export default class GameWorld implements LogisticsWorld, ProductionWorld, PowerWorld {
+export default class GameWorld
+  implements LogisticsWorld, ProductionWorld, PowerWorld, PlanningWorld
+{
   private map: WorldMap;
 
   private store: WarehouseNetwork;
@@ -61,7 +76,11 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld, Power
 
   private queue: ConstructionQueue;
 
-  private director: DebugDirector;
+  private planner: Planner;
+
+  private plannerPlacement: PlannerPlacement;
+
+  private powerLinePlanner: PowerLinePlanner;
 
   private roadPlanner: RoadPlanner;
 
@@ -87,6 +106,8 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld, Power
 
   private power: PowerNetwork;
 
+  private pendingRebuilds: BuildingType[];
+
   public constructor(map: WorldMap) {
     this.map = map;
     this.store = new WarehouseNetwork();
@@ -103,8 +124,18 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld, Power
     this.dispatcher = new Dispatcher(this.requests, this.store);
     this.storePicker = new StorePicker();
     this.power = new PowerNetwork();
+    this.pendingRebuilds = [];
     this.production = new ProductionManager(this);
-    this.director = new DebugDirector(this.queue, map, this.placement, this.registry, this);
+    this.plannerPlacement = new PlannerPlacement(map, this.placement, this.registry);
+    this.powerLinePlanner = new PowerLinePlanner(this.registry);
+    this.planner = new Planner(this, [
+      new RestorationNeed(this, this.plannerPlacement),
+      new EnergyNeed(this, this.plannerPlacement),
+      new MiningNeed(this, this.plannerPlacement),
+      new RefiningNeed(this, this.plannerPlacement),
+      new StorageNeed(this, this.plannerPlacement),
+      new WorkforceNeed(this),
+    ]);
     this.roadPlanner = new RoadPlanner(this.registry);
     this.createStartScene();
   }
@@ -187,7 +218,8 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld, Power
       return;
     }
 
-    this.director.update(elapsedMs);
+    this.cleanupDestroyed();
+    this.planner.update(elapsedMs);
     this.syncRequests();
     this.dispatcher.update(this, this.trucks);
     this.tickTrucks(elapsedMs);
@@ -201,6 +233,65 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld, Power
 
   public syncRequests(): void {
     this.queue.list().forEach((task) => this.ensureTaskRequests(task));
+  }
+
+  /**
+   * Убирает разрушенные здания из мира: снимает задачи и заявки, освобождает
+   * клетки, забывает склад и производителя и запоминает тип для восстановления.
+   * Штаб не отстраивается — режим поражения появится на этапе 8.
+   */
+  public cleanupDestroyed(): void {
+    this.destroyedBuildings().forEach((building) => this.removeDestroyed(building));
+  }
+
+  private destroyedBuildings(): Building[] {
+    return this.getBuildings().filter((building) => building.getState() === "destroyed");
+  }
+
+  private removeDestroyed(building: Building): void {
+    this.removeBuildingTasks(building);
+    this.abortTrucksFor(building);
+    this.map.removeBuilding(building);
+    this.store.removeWarehouse(building);
+    this.production.forget(building);
+    this.rememberRebuild(building);
+  }
+
+  private abortTrucksFor(building: Building): void {
+    this.trucks.forEach((truck) => this.abortTruckFor(truck, building));
+  }
+
+  private abortTruckFor(truck: Truck, building: Building): void {
+    const job = truck.getJob();
+
+    if (job?.target === building) {
+      this.dispatcher.abort(truck, job, this);
+    }
+  }
+
+  private removeBuildingTasks(building: Building): void {
+    this.queue
+      .list()
+      .filter((task) => task.getBuilding() === building)
+      .forEach((task) => this.removeTask(task));
+    this.builders
+      .filter((builder) => builder.getTask()?.getBuilding() === building)
+      .forEach((builder) => builder.clearTask());
+  }
+
+  private removeTask(task: ConstructionTask): void {
+    this.queue.remove(task);
+    this.requests.removeFor(task);
+  }
+
+  private rememberRebuild(building: Building): void {
+    if (building.getType() !== HEADQUARTERS_TYPE) {
+      this.pendingRebuilds.push(building.getType());
+    }
+  }
+
+  public takePendingRebuild(): BuildingType | null {
+    return this.pendingRebuilds.shift() ?? null;
   }
 
   private ensureTaskRequests(task: ConstructionTask): void {
@@ -461,6 +552,41 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld, Power
     this.roadPlanner.plan(this.map, this.queue, building);
   }
 
+  public planPowerLinesTo(target: Building): boolean {
+    return this.gridOrigins().some((from) => this.lineCellsFrom(from, target).length > 0);
+  }
+
+  private lineCellsFrom(from: Point, target: Building): Point[] {
+    return this.powerLinePlanner.plan(
+      this.map,
+      this.queue,
+      from,
+      target,
+      gameConfig.planner.powerLineBudget
+    );
+  }
+
+  private gridOrigins(): Point[] {
+    return this.map
+      .getBuildings()
+      .filter((building) => this.isGridSource(building) && this.hasFreeNeighbor(building))
+      .map((building) => new Point(building.getX(), building.getY()));
+  }
+
+  private isGridSource(building: Building): boolean {
+    return building.getState() === "active" && this.isGridPart(building);
+  }
+
+  private isGridPart(building: Building): boolean {
+    return building.getDefinition().isEnergySource() || building.getType() === "powerLine";
+  }
+
+  private hasFreeNeighbor(building: Building): boolean {
+    return building
+      .getCells()
+      .some((cell) => NEIGHBOR_OFFSETS.some(([dx, dy]) => this.map.isFree(cell.getX() + dx, cell.getY() + dy)));
+  }
+
   public recordPath(path: Point[]): void {
     this.lastPath = {
       cells: path.map((cell) => new Point(cell.getX(), cell.getY())),
@@ -488,6 +614,32 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld, Power
 
   public getWarehouses(): WarehouseNetwork {
     return this.store;
+  }
+
+  public getDeposits(): Deposit[] {
+    return this.map.getDeposits();
+  }
+
+  public getStorageTotal(type: ResourceType): number {
+    return this.store.getTotal(type);
+  }
+
+  public getStorageFree(): number {
+    return this.store.getStores().reduce((total, store) => total + store.getFree(), 0);
+  }
+
+  public getStorageCapacity(): number {
+    return this.store.getStores().reduce((total, store) => total + store.getCapacity(), 0);
+  }
+
+  public canAfford(cost: BuildingCost): boolean {
+    return (Object.entries(cost) as [ResourceType, number][]).every(
+      ([type, amount]) => this.getStorageTotal(type) >= amount
+    );
+  }
+
+  public getPlacement(): BuildingPlacement {
+    return this.placement;
   }
 
   public getStoreInfo(building: Building): ResourceStoreInfo | null {
@@ -533,6 +685,10 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld, Power
 
   public getProductionInfo(building: Building): ProductionInfo | null {
     return this.production.getInfo(building);
+  }
+
+  public getFactoryProgram(building: Building): ProductionOrderKey[] {
+    return this.production.getProgramKeys(building);
   }
 
   public getSupplies(): SupplySource[] {
@@ -614,6 +770,10 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld, Power
 
   public getRequests(): RequestQueue {
     return this.requests;
+  }
+
+  public getPendingRequests(): number {
+    return this.requests.list().filter((request) => request.getRemaining() > 0).length;
   }
 
   public getDispatcher(): Dispatcher {

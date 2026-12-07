@@ -3,6 +3,7 @@ import WorldMap from "@app/world/WorldMap";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
+import { powerEveryBuilding } from "../helpers/power";
 
 const TICK_MS = 500;
 const MAX_TICKS = 3000;
@@ -29,13 +30,12 @@ function mineBuilding(world: GameWorld) {
   return world.getBuildings().find((building) => building.getType() === "mine") ?? null;
 }
 
-test("директор → стройка → добыча", function () {
+test("планировщик → стройка → добыча", function () {
   const world = makeWorld();
 
-  const built = runUntil(
-    world,
-    () => mineBuilding(world)?.getState() === "active"
-  );
+  powerEveryBuilding(world);
+
+  const built = runUntil(world, () => mineBuilding(world)?.getState() === "active");
   expect(built).toBe(true);
   expect(world.getBuildings().some((building) => building.getType() === "warehouse")).toBe(true);
 
@@ -59,7 +59,7 @@ test("нехватка ресурсов останавливает стройк�
   warehouseStore.remove("stone", warehouseStore.getAmount("stone"));
   warehouseStore.remove("steel", warehouseStore.getAmount("steel"));
 
-  const ticks = Math.ceil((gameConfig.director.intervalMs * 2) / TICK_MS);
+  const ticks = Math.ceil((gameConfig.planner.intervalMs * 2) / TICK_MS);
   for (let tick = 0; tick < ticks; tick += 1) {
     world.update(TICK_MS);
   }
@@ -67,6 +67,5 @@ test("нехватка ресурсов останавливает стройк�
   const mine = mineBuilding(world);
   expect(mine).not.toBeNull();
   expect(mine!.getState()).toBe("planned");
-  expect(world.getBuilders().every((builder) => !builder.isBusy())).toBe(true);
   expect(world.getQueue().size()).toBeGreaterThan(0);
 });

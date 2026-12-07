@@ -87,4 +87,16 @@ test("canTake по сумме", function () {
   expect(network.canTake({})).toBe(true);
 });
 
+test("склад разрушен — убран из сети", function () {
+  const network = new WarehouseNetwork();
+  const building = makeBuilding("warehouse", 1, 1);
+  network.addWarehouse(building);
+  network.getStore(building)!.add("stone", 10);
+
+  network.removeWarehouse(building);
+
+  expect(network.hasStore(building)).toBe(false);
+  expect(network.getTotal("stone")).toBe(0);
+});
+
 
