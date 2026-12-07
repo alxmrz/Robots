@@ -144,19 +144,14 @@ const selectionType = computed(() => {
 
 const selectionAmount = computed(() => {
   if (depositSelection.value) return String(depositSelection.value.amount);
-  if (buildingSelection.value) return `${buildingSelection.value.hp}/${buildingSelection.value.maxHp}`;
-  if (unitSelection.value) return `${unitSelection.value.hp}/${unitSelection.value.maxHp}`;
+  if (healthSelection.value) return `${healthSelection.value.hp}/${healthSelection.value.maxHp}`;
 
   return EMPTY_VALUE;
 });
 
-const selectionAmountLabel = computed(() => {
-  if (depositSelection.value) return 'Количество:';
-  if (buildingSelection.value) return 'Прочность:';
-  if (unitSelection.value) return 'Прочность:';
+const selectionAmountLabel = computed(() => (healthSelection.value ? 'HP:' : 'Количество:'));
 
-  return 'Количество:';
-});
+const healthSelection = computed(() => buildingSelection.value ?? unitSelection.value);
 
 const simulationText = computed(() => {
   if (simulation.value.paused) return 'Пауза';
@@ -216,14 +211,14 @@ function depositText(info: { resourceType: ResourceType; amount: number; deplete
   return `${resourceLabel(info)}: ${state} ${info.amount}`;
 }
 
-function buildingText(info: { type: string; state: string; hp: number; maxHp: number }): string {
+function buildingText(info: { type: string; state: string }): string {
   const state = BUILDING_STATES[info.state] ?? info.state;
-  return `${buildingLabel(info.type)}: ${state}, HP ${info.hp}/${info.maxHp}`;
+  return `${buildingLabel(info.type)}: ${state}`;
 }
 
-function unitText(info: { type: UnitType; hp: number; maxHp: number; busy: boolean }): string {
+function unitText(info: { type: UnitType; busy: boolean }): string {
   const state = info.busy ? 'занят' : 'свободен';
-  return `${unitLabel(info.type)}: ${state}, HP ${info.hp}/${info.maxHp}`;
+  return `${unitLabel(info.type)}: ${state}`;
 }
 </script>
 

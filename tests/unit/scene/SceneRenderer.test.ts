@@ -184,7 +184,7 @@ test("render с миром рисует здания и юнитов", function 
   );
 });
 
-test("здание — прямоугольник, подпись и HP", function () {
+test("здание — прямоугольник и подпись типа", function () {
   const { scene, renderer } = makeRenderer();
   const building = makeBuilding("warehouse", 10, 10);
   building.damage(100);
@@ -200,7 +200,7 @@ test("здание — прямоугольник, подпись и HP", functi
   );
 
   const label = renderer.getBuildingLabel(building) as TextStub;
-  expect(label.text).toBe("warehouse 700/800");
+  expect(label.text).toBe("warehouse");
 });
 
 test("дорога своим цветом", function () {
@@ -212,14 +212,14 @@ test("дорога своим цветом", function () {
   expect(scene.add.rectangle.mock.calls[0][4]).toBe(gameConfig.scene.buildings.roadColor);
 });
 
-test("подпись прочности дороги", function () {
+test("подпись дороги без прочности", function () {
   const { renderer } = makeRenderer();
   const road = makeBuilding("road", 4, 4);
   road.damage(30);
 
   renderer.drawBuilding(road);
 
-  expect((renderer.getBuildingLabel(road) as TextStub).text).toBe("road 70/100");
+  expect((renderer.getBuildingLabel(road) as TextStub).text).toBe("road");
 });
 
 test("повторная отрисовка здания не создаёт дублей", function () {
@@ -255,7 +255,7 @@ test("грузовик рисуется своим цветом", function () {
   expect(scene.add.circle.mock.calls[0][3]).toBe(gameConfig.scene.units.truckColor);
 });
 
-test("refresh обновляет HP и позицию юнита", function () {
+test("refresh обновляет подпись здания и позицию юнита", function () {
   const { renderer } = makeRenderer();
   const building = makeBuilding("warehouse", 10, 10);
   const unit = makeUnit(3, 4);
@@ -266,7 +266,7 @@ test("refresh обновляет HP и позицию юнита", function () {
   renderer.refresh(world);
 
   const label = renderer.getBuildingLabel(building) as TextStub;
-  expect(label.text).toBe("warehouse 700/800");
+  expect(label.text).toBe("warehouse");
 
   const shape = renderer.getUnitShape(unit) as ShapeStub;
   expect(shape.setPosition).toHaveBeenCalledWith(175, 225);

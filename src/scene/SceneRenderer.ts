@@ -519,7 +519,7 @@ interface PixelRect {
 }
 
 function buildingLabel(building: Building): string {
-  return `${building.getType()} ${building.getHp()}/${building.getMaxHp()}`;
+  return building.getType();
 }
 
 function buildingColor(building: Building): number {
