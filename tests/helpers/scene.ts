@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import gameConfig from "@app/config/gameConfig";
 import type { CameraPort } from "@app/scene/CameraController";
 
 export interface CameraLike extends CameraPort {
@@ -167,6 +168,8 @@ export function cameraStub(): CameraLike {
         scrollX: 0,
         scrollY: 0,
         zoom: 1,
+        width: gameConfig.viewport.widthPx,
+        height: gameConfig.viewport.heightPx,
         setBounds: jest.fn(function (x: number, y: number, width: number, height: number) {
             camera.bounds = { x: x, y: y, width: width, height: height };
             return camera;

@@ -276,7 +276,7 @@
 - `src/libs/PriorityQueue.ts` — бинарная куча `PriorityQueue<T>` со стабильным порядком для A*.
 - `src/scene/` — `Level.ts` (оркестратор сцены, составной выбор, тик `GameWorld`),
   `SceneRenderer.ts` (сетка, месторождения, здания, юниты, отладочный слой пути),
-  `CameraController.ts` (bounds и зум), `depositVisual.ts`.
+  `CameraController.ts` (bounds, зум и центрирование на штабе при старте), `depositVisual.ts`.
 - `src/components/` — Vue-обёртка (`App.vue` → `layouts/Main.vue` → `Game.vue`) с
   карточкой объекта (месторождение, здание или юнит) и индикатором паузы/скорости.
 - Тесты — Jest (`tests/unit`, `tests/integration`), только `.test.ts`, покрытие 100 %

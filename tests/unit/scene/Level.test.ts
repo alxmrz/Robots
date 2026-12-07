@@ -109,8 +109,8 @@ function keyEvent(key: string): { key: string } {
   return { key };
 }
 
-function pointerAtWorld(x: number, y: number): Pointer {
-  return { x, y };
+function pointerAtWorld(level: LevelHarness, x: number, y: number): Pointer {
+  return { x: x - level.cameras.main.scrollX, y: y - level.cameras.main.scrollY };
 }
 
 function circleCall(level: LevelHarness): unknown[] {
@@ -130,7 +130,7 @@ function buildingCenter(level: LevelHarness): Pointer {
   const x = (building.getX() + building.getWidth() / 2) * tileSize;
   const y = (building.getY() + building.getHeight() / 2) * tileSize;
 
-  return pointerAtWorld(x, y);
+  return pointerAtWorld(level, x, y);
 }
 
 function buildingCenterOf(level: LevelHarness, type: string): Pointer {
@@ -139,7 +139,7 @@ function buildingCenterOf(level: LevelHarness, type: string): Pointer {
   const x = (building.getX() + building.getWidth() / 2) * tileSize;
   const y = (building.getY() + building.getHeight() / 2) * tileSize;
 
-  return pointerAtWorld(x, y);
+  return pointerAtWorld(level, x, y);
 }
 
 test("create строит мир и рендерит", function () {
@@ -156,6 +156,24 @@ test("create строит мир и рендерит", function () {
   expect(level.input.keyboard.on).toHaveBeenCalledWith("keydown", level.handleKeyDown, level);
   expect(level.events.once).toHaveBeenCalledWith("shutdown", level.handleShutdown, level);
   expect(level.requireWorld().getBuildings()).toHaveLength(2);
+});
+
+test("create центрирует камеру на штабе", function () {
+  const level = createLevel();
+  const zone = gameConfig.world.startZoneSizeTiles;
+  const tileSize = gameConfig.world.tileSizePx;
+  const hqSize = gameConfig.buildings.sizes.hq!.width;
+  const zoneX = Math.floor((gameConfig.world.widthTiles - zone) / 2);
+  const zoneY = Math.floor((gameConfig.world.heightTiles - zone) / 2);
+  const hqX = zoneX + Math.floor((zone - hqSize) / 2);
+  const hqY = zoneY + Math.floor((zone - hqSize) / 2);
+  const centerX = (hqX + hqSize / 2) * tileSize;
+  const centerY = (hqY + hqSize / 2) * tileSize;
+
+  level.create();
+
+  expect(level.cameras.main.scrollX).toBe(centerX - gameConfig.viewport.widthPx / 2);
+  expect(level.cameras.main.scrollY).toBe(centerY - gameConfig.viewport.heightPx / 2);
 });
 
 function totalShapes(level: LevelHarness): number {
@@ -385,7 +403,7 @@ test("клик по пустой клетке сбрасывает выбор", 
   level.setSelectionChangeHandler(handler);
 
   level.handlePointerDown(buildingCenter(level));
-  level.handlePointerDown(pointerAtWorld(25, 25));
+  level.handlePointerDown(pointerAtWorld(level, 25, 25));
 
   expect(level.getSelectionInfo()).toBeNull();
   expect(handler).toHaveBeenLastCalledWith(null);
@@ -472,13 +490,15 @@ test("update тикает мир и панорамирует", function () {
   level.create();
   level.cursors = cursors({ right: true, down: true });
   const update = jest.spyOn(level.requireWorld(), "update");
+  const startX = level.cameras.main.scrollX;
+  const startY = level.cameras.main.scrollY;
 
   level.update(0, 1000);
 
   expect(level.clock.getTime()).toBe(1000);
   expect(update).toHaveBeenCalledWith(1000);
-  expect(level.cameras.main.scrollX).toBe(gameConfig.camera.panSpeedPxPerSecond);
-  expect(level.cameras.main.scrollY).toBe(gameConfig.camera.panSpeedPxPerSecond);
+  expect(level.cameras.main.scrollX).toBe(startX + gameConfig.camera.panSpeedPxPerSecond);
+  expect(level.cameras.main.scrollY).toBe(startY + gameConfig.camera.panSpeedPxPerSecond);
 });
 
 test("пауза останавливает мир и камеру", function () {
@@ -487,12 +507,13 @@ test("пауза останавливает мир и камеру", function ()
   level.cursors = cursors({ right: true });
   level.clock.pause();
   const update = jest.spyOn(level.requireWorld(), "update");
+  const startX = level.cameras.main.scrollX;
 
   level.update(0, 1000);
 
   expect(update).not.toHaveBeenCalled();
   expect(level.clock.getTime()).toBe(0);
-  expect(level.cameras.main.scrollX).toBe(0);
+  expect(level.cameras.main.scrollX).toBe(startX);
 });
 
 test("update до create не падает", function () {
@@ -548,7 +569,7 @@ test("сброс выбора возвращает обычную границу
   level.handlePointerDown(pointerAt(circle, level.cameras.main));
   const deposit = selectSpy.mock.calls[0]![0];
   const shape = level.sceneRenderer!.getShape(deposit) as unknown as { setStrokeStyle: jest.Mock };
-  level.handlePointerDown(pointerAtWorld(25, 25));
+  level.handlePointerDown(pointerAtWorld(level, 25, 25));
 
   expect(shape.setStrokeStyle).toHaveBeenLastCalledWith(
     gameConfig.scene.deposit.strokeWidth,

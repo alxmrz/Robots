@@ -53,3 +53,12 @@ test("panBy смещает камеру", function () {
   expect(camera.scrollX).toBe(10);
   expect(camera.scrollY).toBe(-20);
 });
+
+test("centerOn ставит в центр экрана точку карты", function () {
+  const { camera, controller } = makeController();
+
+  controller.centerOn(1000, 800);
+
+  expect(camera.scrollX).toBe(1000 - gameConfig.viewport.widthPx / 2);
+  expect(camera.scrollY).toBe(800 - gameConfig.viewport.heightPx / 2);
+});

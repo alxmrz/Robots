@@ -4,6 +4,8 @@ export interface CameraPort {
   zoom: number;
   scrollX: number;
   scrollY: number;
+  width: number;
+  height: number;
   setBounds(x: number, y: number, width: number, height: number): unknown;
   setZoom(zoom: number): unknown;
 }
@@ -38,5 +40,10 @@ export default class CameraController {
   panBy(dx: number, dy: number): void {
     this.camera.scrollX += dx;
     this.camera.scrollY += dy;
+  }
+
+  public centerOn(x: number, y: number): void {
+    this.camera.scrollX = x - this.camera.width / 2;
+    this.camera.scrollY = y - this.camera.height / 2;
   }
 }

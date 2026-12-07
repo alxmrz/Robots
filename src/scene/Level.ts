@@ -8,6 +8,7 @@ import WorldMap from "@app/world/WorldMap";
 import MapGenerator from "@app/world/MapGenerator";
 import SceneRenderer from "@app/scene/SceneRenderer";
 import CameraController from "@app/scene/CameraController";
+import { BuildingType } from "@app/buildings/BuildingType";
 import type Deposit from "@app/world/Deposit";
 import type { DepositInfo } from "@app/world/Deposit";
 import type Building from "@app/buildings/Building";
@@ -111,6 +112,28 @@ export default class Level extends Phaser.Scene {
 
     this.cameraController = new CameraController(this.cameras.main);
     this.cameraController.setBounds(map.getWidthPx(), map.getHeightPx());
+    this.centerCameraOnHeadquarters();
+  }
+
+  private centerCameraOnHeadquarters(): void {
+    const headquarters = this.findHeadquarters();
+    if (!headquarters) {
+      return;
+    }
+
+    const center = this.requireMap().cellToPixels(
+      headquarters.getX() + Math.floor(headquarters.getWidth() / 2),
+      headquarters.getY() + Math.floor(headquarters.getHeight() / 2)
+    );
+    this.requireCamera().centerOn(center.getX(), center.getY());
+  }
+
+  private findHeadquarters(): Building | null {
+    return (
+      this.requireWorld()
+        .getBuildings()
+        .find((building) => building.getType() === BuildingType.HQ) ?? null
+    );
   }
 
   bindInput(): void {
