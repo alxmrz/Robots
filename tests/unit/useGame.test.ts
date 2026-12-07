@@ -5,6 +5,9 @@ const mockSetSelectionChangeHandler = jest.fn();
 const mockSetSimulationChangeHandler = jest.fn();
 const mockSetStoreChangeHandler = jest.fn();
 const mockSetPowerChangeHandler = jest.fn();
+const mockSetGodChangeHandler = jest.fn();
+const mockSetGodTool = jest.fn();
+const mockSetDepositType = jest.fn();
 
 jest.mock('vue', () => {
     const actual = jest.requireActual('vue');
@@ -40,11 +43,17 @@ jest.mock('@app/scene/Level', () => ({
         setSimulationChangeHandler: jest.Mock;
         setStoreChangeHandler: jest.Mock;
         setPowerChangeHandler: jest.Mock;
+        setGodChangeHandler: jest.Mock;
+        setGodTool: jest.Mock;
+        setDepositType: jest.Mock;
     }) {
         this.setSelectionChangeHandler = mockSetSelectionChangeHandler;
         this.setSimulationChangeHandler = mockSetSimulationChangeHandler;
         this.setStoreChangeHandler = mockSetStoreChangeHandler;
         this.setPowerChangeHandler = mockSetPowerChangeHandler;
+        this.setGodChangeHandler = mockSetGodChangeHandler;
+        this.setGodTool = mockSetGodTool;
+        this.setDepositType = mockSetDepositType;
     })
 }));
 
@@ -52,7 +61,7 @@ import { ref } from 'vue';
 import type { Ref } from 'vue';
 import useGame from '@app/components/composables/useGame';
 import Phaser from 'phaser';
-import type { SelectedInfo, SimulationInfo } from '@app/scene/Level';
+import type { GodPanelInfo, SelectedInfo, SimulationInfo } from '@app/scene/Level';
 import type { ResourceStoreInfo } from '@app/economy/ResourceStore';
 
 interface GameInstance {
@@ -86,6 +95,9 @@ beforeEach(function () {
     mockSetSimulationChangeHandler.mockClear();
     mockSetStoreChangeHandler.mockClear();
     mockSetPowerChangeHandler.mockClear();
+    mockSetGodChangeHandler.mockClear();
+    mockSetGodTool.mockClear();
+    mockSetDepositType.mockClear();
 });
 
 test("mounted creates a Phaser game and wires both handlers", function () {
@@ -99,6 +111,9 @@ test("mounted creates a Phaser game and wires both handlers", function () {
         width: 1075,
         height: 625,
         scene: expect.any(Object),
+        input: {
+            windowEvents: false
+        },
         scale: {
             mode: 'FIT',
             autoCenter: 'CENTER_BOTH'
@@ -108,6 +123,7 @@ test("mounted creates a Phaser game and wires both handlers", function () {
     expect(mockSetSimulationChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetStoreChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetPowerChangeHandler).toHaveBeenCalledWith(expect.any(Function));
+    expect(mockSetGodChangeHandler).toHaveBeenCalledWith(expect.any(Function));
 });
 
 test("selection updates are exposed through a reactive ref", function () {
@@ -295,6 +311,7 @@ test("unmounting destroys the game and detaches the handlers", function () {
     expect(mockSetSimulationChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetStoreChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetPowerChangeHandler).toHaveBeenLastCalledWith(null);
+    expect(mockSetGodChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockDestroy).toHaveBeenCalledWith(true);
 });
 
@@ -308,6 +325,7 @@ test("unmounting before mount is a no-op", function () {
     expect(mockSetSimulationChangeHandler).not.toHaveBeenCalled();
     expect(mockSetStoreChangeHandler).not.toHaveBeenCalled();
     expect(mockSetPowerChangeHandler).not.toHaveBeenCalled();
+    expect(mockSetGodChangeHandler).not.toHaveBeenCalled();
 });
 
 test("unmounting twice only destroys the game once", function () {
@@ -382,4 +400,81 @@ test("power начинается пустым", function () {
     const game = useGame(container());
 
     expect(game.power.value).toBeNull();
+});
+
+test("панель получает снимок режима бога", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetGodChangeHandler.mock.calls[0]![0] as (info: GodPanelInfo) => void;
+
+    handler({ tool: 'meteor', meteorTargets: [], message: null, defeated: false });
+
+    expect(game.godInfo.value).toStrictEqual({ tool: 'meteor', meteorTargets: [], message: null, defeated: false });
+});
+
+test("godInfo начинается без выбранного инструмента", function () {
+    const game = useGame(container());
+
+    expect(game.godInfo.value).toStrictEqual({ tool: null, meteorTargets: [], message: null, defeated: false });
+});
+
+test("выбор инструмента доходит до сцены", function () {
+    const game = useGame(container());
+    mountedCallback()();
+
+    game.setGodTool('meteor');
+
+    expect(mockSetGodTool).toHaveBeenCalledWith('meteor');
+});
+
+test("отмена инструмента сбрасывает выбор", function () {
+    const game = useGame(container());
+    mountedCallback()();
+
+    game.cancelGodTool();
+
+    expect(mockSetGodTool).toHaveBeenCalledWith(null);
+});
+
+test("смена инструмента до монтирования безопасна", function () {
+    const game = useGame(container());
+
+    expect(() => game.setGodTool('meteor')).not.toThrow();
+    expect(mockSetGodTool).not.toHaveBeenCalled();
+});
+
+test("панель показывает причину отказа", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetGodChangeHandler.mock.calls[0]![0] as (info: GodPanelInfo) => void;
+
+    handler({ tool: 'demolish', meteorTargets: [], message: 'empty', defeated: false });
+
+    expect(game.godInfo.value.message).toBe('empty');
+});
+
+test("панель предлагает только добываемые ресурсы", function () {
+    const game = useGame(container());
+    mountedCallback()();
+
+    game.setDepositType('iron_ore');
+
+    expect(mockSetDepositType).toHaveBeenCalledWith('iron_ore');
+});
+
+test("смена типа до монтирования безопасна", function () {
+    const game = useGame(container());
+
+    expect(() => game.setDepositType('stone')).not.toThrow();
+    expect(mockSetDepositType).not.toHaveBeenCalled();
+});
+
+test("панель показывает поражение", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetGodChangeHandler.mock.calls[0]![0] as (info: GodPanelInfo) => void;
+
+    handler({ tool: null, meteorTargets: [], message: null, defeated: true });
+
+    expect(game.godInfo.value.defeated).toBe(true);
 });

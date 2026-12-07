@@ -89,14 +89,19 @@
 - `src/world/` — доменная модель карты: `Tile.ts` (клетка), `WorldMap.ts` (сетка 100 × 100,
   границы, занятость, месторождения, стартовая зона, здания), `Deposit.ts` (запас и добыча),
   `MapGenerator.ts` (seeded-генерация).
+- `src/god/` — режим бога: `GodTool.ts` (идентификаторы инструментов, результат сноса,
+  сообщения панели, снимок `GodInfo`), `GodWorld.ts` (узкий контракт мира),
+  `MeteorStrike.ts` (полёт по игровому времени), `MeteorDamage.ts` (формула урона) и
+  `GodTools.ts` (метеорит, снос, добавление месторождения, очередь отложенных приказов).
 - `src/pathfinding/` — `PathFinder.ts` (A* по четырём соседям); очередь — `src/libs/PriorityQueue.ts`
   (`PriorityQueue<T>`).
 - `src/scene/` — Phaser-адаптеры: `Level.ts` (сцена, составной выбор месторождения/здания/
   юнита), `SceneRenderer.ts` (сетка, месторождения, здания, юниты), `CameraController.ts`
   (bounds, зум, панорамирование), `depositVisual.ts`.
-- `src/components/` — Vue-обёртка на Composition API: `App.vue` → `layouts/MainLayout.vue` →
+- `src/components/` — Vue-обёртка: `App.vue` → `layouts/MainLayout.vue` →
   `GameView.vue`; `composables/useGame.ts` создаёт `Phaser.Game` с `scene/Level` после
-  монтирования и отдаёт сцене колбэки выбора, склада и симуляции.
+  монтирования и отдаёт сцене колбэки выбора, склада, симуляции, энергосети и режима
+  бога.
 - `tests/` — Jest-тесты (`tests/unit`, `tests/integration`) и стабы сцены
   (`tests/helpers/scene.ts`).
 - `public/` — HTML-шаблон для `HtmlWebpackPlugin`; сборка кладётся в `dist/`.
@@ -145,6 +150,23 @@
   принимает сам элемент, а не строку-id); `onBeforeUnmount` вызывает `game.destroy(true)`.
 - Точка ветвления в методе — максимум одна (правило проекта): в `Level` ветки кликов и
   движения вынесены в `handlePointerDown`-хелперы, а не лежат в одном методе.
+- Режим бога живёт в домене `src/god/`: инструменты применяются только внутри
+  `GameWorld.update` (первым шагом), поэтому на паузе мишень видна, а удар, снос и новое
+  месторождение не наступают. Не применяйте инструменты прямо из обработчика клика.
+- `Phaser.Game` создаётся с `input.windowEvents: false`. По умолчанию Phaser слушает
+  `mousedown` на `window`, и клик по кнопке панели Vue доходил до сцены как `pointerdown`:
+  кнопка инструмента срабатывала ещё и как клик по карте, применяя предыдущий инструмент
+  (наблюдалось: снос и месторождение «бросали метеорит»). Не включайте `windowEvents`
+  обратно, иначе баг вернётся.
+- Урон метеорита — `max(1000, ceil(80 % maxHp))` для целей прочнее 1000; попадание —
+  если хотя бы одна клетка footprint в круге радиуса 5. Месторождения неуязвимы.
+- Убранный юнит исчезает из `units`/`builders`/`trucks`; `SceneRenderer.syncUnits` и
+  `syncBuildings` уничтожают Phaser-объекты исчезнувших, иначе разрушенное остаётся на
+  карте. Погибший строитель возвращает задачу в очередь, погибший грузовик теряет груз
+  (`Dispatcher.discard`).
+- Поражение — терминальный флаг `GameWorld.isDefeated()`: после потери штаба
+  `planner.update` не вызывается, но рейсы и производство продолжаются; штаб не
+  отстраивается.
 - ESLint 10 (flat config `eslint.config.mjs`) требует Node ≥ 22.13. `.vue` разбирает
   `vue-eslint-parser` с `@typescript-eslint/parser` внутри; `tests/fixtures/` исключены
   целиком, потому что `type-error.ts` там битый намеренно.

@@ -543,3 +543,38 @@ test("буфер завода полон — не выдано", function () {
 
   expect(truck.getJob()).toBeNull();
 });
+
+test("discard отменяет рейс без возврата груза", function () {
+  const setup = makeSetup();
+  const truck = makeTruck(setup);
+  setup.dispatcher.update(setup.world, [truck]);
+  setup.source.remove("stone", 5);
+  truck.takeCargo("stone", 5);
+
+  setup.dispatcher.discard(truck);
+
+  expect(truck.getJob()).toBeNull();
+  expect(truck.getCargo()).toBeNull();
+  expect(setup.source.getAmount("stone")).toBe(100 - 5);
+});
+
+test("discard освобождает резерв заявки", function () {
+  const setup = makeSetup(100, 10);
+  const truck = makeTruck(setup);
+  setup.dispatcher.update(setup.world, [truck]);
+
+  const request = setup.requests.next()!;
+  expect(request.getReserved()).toBe(10);
+
+  setup.dispatcher.discard(truck);
+
+  expect(request.getReserved()).toBe(0);
+});
+
+test("discard без рейса не падает", function () {
+  const setup = makeSetup();
+  const truck = makeTruck(setup);
+
+  expect(() => setup.dispatcher.discard(truck)).not.toThrow();
+  expect(truck.getJob()).toBeNull();
+});

@@ -3,19 +3,25 @@ import type { MaybeRef, Ref } from "vue";
 import Phaser from "phaser";
 import Level from "@app/scene/Level";
 import gameConfig from "@app/config/gameConfig";
-import type { SelectedInfo, SimulationInfo } from "@app/scene/Level";
+import type { GodPanelInfo, SelectedInfo, SimulationInfo } from "@app/scene/Level";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
 import type { PowerInfo } from "@app/energy/PowerInfo";
+import type { GodTool } from "@app/god/GodTool";
+import type { ResourceType } from "@app/economy/ResourceType";
 
 export interface UseGameReturn {
   selectionInfo: Ref<SelectedInfo | null>;
   storeInfo: Ref<ResourceStoreInfo | null>;
   simulation: Ref<SimulationInfo>;
   power: Ref<PowerInfo | null>;
+  godInfo: Ref<GodPanelInfo>;
   mouseX: Ref<number>;
   mouseY: Ref<number>;
   onMouseMove(): void;
   onPointerLeave(): void;
+  setGodTool(tool: GodTool | null): void;
+  setDepositType(type: ResourceType): void;
+  cancelGodTool(): void;
 }
 
 /**
@@ -31,6 +37,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     speed: gameConfig.clock.defaultSpeed,
   });
   const power = ref<PowerInfo | null>(null);
+  const godInfo = ref<GodPanelInfo>({ tool: null, meteorTargets: [], message: null, defeated: false });
   const mouseX = ref(0);
   const mouseY = ref(0);
 
@@ -53,12 +60,17 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     power.value = info;
   }
 
+  function handleGodChange(info: GodPanelInfo): void {
+    godInfo.value = info;
+  }
+
   onMounted(() => {
     level = new Level();
     level.setSelectionChangeHandler(handleSelectionChange);
     level.setStoreChangeHandler(handleStoreChange);
     level.setSimulationChangeHandler(handleSimulationChange);
     level.setPowerChangeHandler(handlePowerChange);
+    level.setGodChangeHandler(handleGodChange);
     game = createGame(unref(containerRef), level);
   });
 
@@ -68,6 +80,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
       level.setStoreChangeHandler(null);
       level.setSimulationChangeHandler(null);
       level.setPowerChangeHandler(null);
+      level.setGodChangeHandler(null);
     }
     if (game) {
       game.destroy(true);
@@ -75,6 +88,22 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     game = null;
     level = null;
   });
+
+  function setGodTool(tool: GodTool | null): void {
+    if (level) {
+      level.setGodTool(tool);
+    }
+  }
+
+  function setDepositType(type: ResourceType): void {
+    if (level) {
+      level.setDepositType(type);
+    }
+  }
+
+  function cancelGodTool(): void {
+    setGodTool(null);
+  }
 
   function onMouseMove(): void {
     const pointer = currentPointer();
@@ -106,10 +135,14 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     storeInfo,
     simulation,
     power,
+    godInfo,
     mouseX,
     mouseY,
     onMouseMove,
     onPointerLeave,
+    setGodTool,
+    setDepositType,
+    cancelGodTool,
   };
 }
 
@@ -122,6 +155,11 @@ function createGame(parent: HTMLElement | null, scene: Level): Phaser.Game {
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
+    },
+    // Клики по панели интерфейса не должны доходить до сцены: иначе кнопка
+    // инструмента срабатывает как клик по карте и применяет предыдущий инструмент.
+    input: {
+      windowEvents: false,
     },
     backgroundColor: 0xf4a460,
     scene: scene,

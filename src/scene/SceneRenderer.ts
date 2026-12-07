@@ -25,12 +25,14 @@ export interface DepositShape {
   setStrokeStyle(width: number, color: number): DepositShape;
   setOrigin(x: number, y: number): DepositShape;
   setPosition?(x: number, y: number): DepositShape;
+  destroy?(): void;
 }
 
 export interface TextLike {
   setText(text: string): TextLike;
   setOrigin(x: number, y: number): TextLike;
   setPosition?(x: number, y: number): TextLike;
+  destroy?(): void;
 }
 
 export interface ShapeFactories {
@@ -120,6 +122,10 @@ export default class SceneRenderer {
 
   private zoneGraphics: GraphicsLike[];
 
+  private targetGraphics: GraphicsLike[];
+
+  private highlightGraphics: GraphicsLike | null;
+
   public constructor(scene: SceneLike, map: WorldMap) {
     this.scene = scene;
     this.map = map;
@@ -131,6 +137,8 @@ export default class SceneRenderer {
     this.selectedUnit = null;
     this.pathGraphics = null;
     this.zoneGraphics = [];
+    this.targetGraphics = [];
+    this.highlightGraphics = null;
   }
 
   public getShape(deposit: Deposit): DepositShape | undefined {
@@ -176,8 +184,9 @@ export default class SceneRenderer {
       return;
     }
 
-    world.getBuildings().forEach((building) => this.drawBuilding(building));
-    world.getUnits().forEach((unit) => this.drawUnit(unit));
+    this.syncDeposits(world.getDeposits());
+    this.syncBuildings(world.getBuildings());
+    this.syncUnits(world.getUnits());
   }
 
   public select(deposit: Deposit): void {
@@ -337,10 +346,172 @@ export default class SceneRenderer {
   }
 
   public refresh(world: GameWorld): void {
-    world.getBuildings().forEach((building) => this.updateBuilding(building));
-    world.getUnits().forEach((unit) => this.updateUnit(unit));
+    this.syncDeposits(world.getDeposits());
+    this.syncBuildings(world.getBuildings());
+    this.syncUnits(world.getUnits());
     this.refreshPath(world);
     this.refreshPowerZones(world);
+    this.refreshMeteorTargets(world.getGodInfo().meteorTargets);
+  }
+
+  /**
+   * Дорисовывает месторождения, появившиеся в мире после старта сцены. Слой не
+   * перерисовывается целиком: месторождения неизменяемы и не удаляются.
+   */
+  private syncDeposits(deposits: Deposit[]): void {
+    deposits.filter((deposit) => !this.shapes.has(deposit)).forEach((deposit) => this.drawDeposit(deposit));
+  }
+
+  /**
+   * Приводит слой зданий к живому списку мира: рисует новые и удаляет
+   * исчезнувшие, чтобы снесённое или разрушенное здание не оставалось на карте.
+   */
+  private syncBuildings(buildings: Building[]): void {
+    this.removeMissingBuildings(buildings);
+    buildings.forEach((building) => this.updateBuilding(building));
+  }
+
+  private removeMissingBuildings(buildings: Building[]): void {
+    const alive = new Set(buildings);
+
+    this.buildings.forEach((objects, building) =>
+      this.removeBuildingIfMissing(building, objects, alive)
+    );
+  }
+
+  private removeBuildingIfMissing(
+    building: Building,
+    objects: BuildingObjects,
+    alive: Set<Building>
+  ): void {
+    if (!alive.has(building)) {
+      this.destroyBuildingObjects(objects);
+      this.buildings.delete(building);
+    }
+  }
+
+  private destroyBuildingObjects(objects: BuildingObjects): void {
+    objects.shape.destroy?.();
+    objects.label.destroy?.();
+  }
+
+  /**
+   * Приводит слой юнитов к живому списку мира: рисует новых, двигает живых и
+   * удаляет погибших, чтобы уничтоженный юнит не оставался на карте.
+   */
+  private syncUnits(units: Unit[]): void {
+    this.removeMissingUnits(units);
+    units.forEach((unit) => this.updateUnit(unit));
+  }
+
+  private removeMissingUnits(units: Unit[]): void {
+    const alive = new Set(units);
+
+    this.units.forEach((objects, unit) => this.removeUnitIfMissing(unit, objects, alive));
+  }
+
+  private removeUnitIfMissing(
+    unit: Unit,
+    objects: UnitObjects,
+    alive: Set<Unit>
+  ): void {
+    if (!alive.has(unit)) {
+      this.destroyUnitObjects(objects);
+      this.units.delete(unit);
+    }
+  }
+
+  private destroyUnitObjects(objects: UnitObjects): void {
+    this.destroyShape(objects.shape);
+    this.destroyShape(objects.label);
+  }
+
+  private destroyShape(shape: DepositShape | TextLike | null): void {
+    if (shape) {
+      shape.destroy?.();
+    }
+  }
+
+  /**
+   * Перерисовывает мишени летящих метеоритов. Слой полностью заменяется,
+   * поэтому после удара мишень исчезает на следующем тике.
+   */
+  public refreshMeteorTargets(targets: Point[]): void {
+    this.clearMeteorTargets();
+    targets.forEach((target) => this.targetGraphics.push(this.drawMeteorTarget(target)));
+  }
+
+  private drawMeteorTarget(target: Point): GraphicsLike {
+    const graphics = this.scene.add.graphics();
+    const center = this.map.cellToPixels(target.getX(), target.getY());
+    const radius = gameConfig.god.meteorRadiusTiles * gameConfig.world.tileSizePx;
+
+    graphics.lineStyle(
+      gameConfig.scene.god.targetStrokeWidth,
+      gameConfig.scene.god.targetColor
+    );
+    graphics.beginPath();
+    graphics.moveTo(center.getX() + radius, center.getY());
+    this.circlePoints(center, radius).forEach((point) =>
+      graphics.lineTo(point.getX(), point.getY())
+    );
+    graphics.strokePath();
+
+    return graphics;
+  }
+
+  private clearMeteorTargets(): void {
+    this.targetGraphics.forEach((graphics) => graphics.destroy());
+    this.targetGraphics = [];
+  }
+
+  /**
+   * Подсвечивает клетку под указателем цветом допустимости: разрешённая клетка
+   * рисуется одним цветом, запрещённая — другим. Проверку делает домен.
+   */
+  public showGodHighlight(cell: Point, allowed: boolean): void {
+    this.hideGodHighlight();
+
+    const graphics = this.scene.add.graphics();
+    const color = this.highlightColor(allowed);
+    const rect = this.cellRect(cell);
+
+    graphics.lineStyle(gameConfig.scene.god.targetStrokeWidth, color);
+    graphics.beginPath();
+    graphics.moveTo(rect.x, rect.y);
+    graphics.lineTo(rect.x + rect.width, rect.y);
+    graphics.lineTo(rect.x + rect.width, rect.y + rect.height);
+    graphics.lineTo(rect.x, rect.y + rect.height);
+    graphics.lineTo(rect.x, rect.y);
+    graphics.strokePath();
+
+    this.highlightGraphics = graphics;
+  }
+
+  public hideGodHighlight(): void {
+    if (!this.highlightGraphics) {
+      return;
+    }
+
+    this.highlightGraphics.destroy();
+    this.highlightGraphics = null;
+  }
+
+  private highlightColor(allowed: boolean): number {
+    return allowed
+      ? gameConfig.scene.god.allowedCellColor
+      : gameConfig.scene.god.forbiddenCellColor;
+  }
+
+  private cellRect(cell: Point): PixelRect {
+    const tileSize = gameConfig.world.tileSizePx;
+
+    return {
+      x: cell.getX() * tileSize,
+      y: cell.getY() * tileSize,
+      width: tileSize,
+      height: tileSize,
+    };
   }
 
   /**

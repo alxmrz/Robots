@@ -47,6 +47,13 @@ export interface DebugVisual {
   strokeWidth: number;
 }
 
+export interface GodVisual {
+  targetColor: number;
+  targetStrokeWidth: number;
+  allowedCellColor: number;
+  forbiddenCellColor: number;
+}
+
 export interface GameConfig {
   world: {
     seed: number;
@@ -98,6 +105,7 @@ export interface GameConfig {
     buildings: BuildingVisual;
     units: UnitVisual;
     debug: DebugVisual;
+    god: GodVisual;
   };
   units: {
     starting: {
@@ -168,6 +176,12 @@ export interface GameConfig {
     freeCapacityRatio: number;
     freeBuildersMinimum: number;
     powerLineBudget: number;
+  };
+  god: {
+    meteorRadiusTiles: number;
+    meteorFlightSeconds: number;
+    meteorDamage: number;
+    meteorGuaranteedFraction: number;
   };
   clock: {
     defaultSpeed: number;
@@ -251,6 +265,12 @@ const gameConfig: GameConfig = {
       roadColor: 0xffffff,
       powerZoneColor: 0x00e5ff,
       strokeWidth: 2,
+    },
+    god: {
+      targetColor: 0xff1744,
+      targetStrokeWidth: 2,
+      allowedCellColor: 0x76ff03,
+      forbiddenCellColor: 0xd50000,
     },
   },
   units: {
@@ -382,6 +402,12 @@ const gameConfig: GameConfig = {
     freeCapacityRatio: 0.2,
     freeBuildersMinimum: 2,
     powerLineBudget: 40,
+  },
+  god: {
+    meteorRadiusTiles: 5,
+    meteorFlightSeconds: 5,
+    meteorDamage: 1000,
+    meteorGuaranteedFraction: 0.8,
   },
   clock: {
     defaultSpeed: 1,

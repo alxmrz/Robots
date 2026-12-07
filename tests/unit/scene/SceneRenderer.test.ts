@@ -109,10 +109,12 @@ function polygonCalls(scene: SceneHarness): PolygonCall[] {
 
 function makeWorld(overrides: Partial<{ buildings: Building[]; units: Unit[] }> = {}): GameWorld {
   return {
+    getDeposits: () => [],
     getBuildings: () => overrides.buildings ?? [],
     getUnits: () => overrides.units ?? [],
     getLastPath: () => null,
     getLineZones: () => [],
+    getGodInfo: () => ({ meteorTargets: [] }),
   } as unknown as GameWorld;
 }
 
@@ -798,10 +800,12 @@ test("refreshPath рисует путь из мира", function () {
     roadFlags: [true, false],
   };
   const world = {
+    getDeposits: () => [],
     getBuildings: () => [],
     getUnits: () => [],
     getLastPath: () => trace,
     getLineZones: () => [],
+    getGodInfo: () => ({ meteorTargets: [] }),
   } as unknown as GameWorld;
 
   renderer.refresh(world);
@@ -828,10 +832,12 @@ test("снимок без поля состояния не ломает подп
 
 function makeZoneWorld(zones: { cell: Point; radius: number }[]): GameWorld {
   return {
+    getDeposits: () => [],
     getBuildings: () => [],
     getUnits: () => [],
     getLastPath: () => null,
     getLineZones: () => zones,
+    getGodInfo: () => ({ meteorTargets: [] }),
   } as unknown as GameWorld;
 }
 
@@ -874,4 +880,165 @@ test("несколько линий — несколько зон", function () 
   renderer.refresh(world);
 
   expect(scene.add.graphics).toHaveBeenCalledTimes(2);
+});
+
+function makeGodWorld(targets: Point[]): GameWorld {
+  return {
+    getDeposits: () => [],
+    getBuildings: () => [],
+    getUnits: () => [],
+    getLastPath: () => null,
+    getLineZones: () => [],
+    getGodInfo: () => ({ meteorTargets: targets }),
+  } as unknown as GameWorld;
+}
+
+test("мишень рисуется из снимка мира", function () {
+  const { scene, renderer } = makePathScene();
+  const world = makeGodWorld([new Point(3, 4)]);
+
+  renderer.refresh(world);
+
+  expect(scene.add.graphics).toHaveBeenCalledTimes(1);
+  const graphics = scene.add.graphics.mock.results[0]!.value as {
+    lineStyle: jest.Mock;
+    lineTo: jest.Mock;
+  };
+  expect(graphics.lineStyle).toHaveBeenCalledWith(
+    gameConfig.scene.god.targetStrokeWidth,
+    gameConfig.scene.god.targetColor
+  );
+  expect(graphics.lineTo.mock.calls.length).toBeGreaterThan(10);
+});
+
+test("мишень исчезает после удара", function () {
+  const { scene, renderer } = makePathScene();
+  const world = makeGodWorld([new Point(3, 4)]);
+
+  renderer.refresh(world);
+  const graphics = scene.add.graphics.mock.results[0]!.value as { destroy: jest.Mock };
+  renderer.refresh(makeGodWorld([]));
+
+  expect(graphics.destroy).toHaveBeenCalledTimes(1);
+});
+
+test("несколько мишеней — несколько кругов", function () {
+  const { scene, renderer } = makePathScene();
+  const world = makeGodWorld([new Point(3, 4), new Point(7, 8)]);
+
+  renderer.refresh(world);
+
+  expect(scene.add.graphics).toHaveBeenCalledTimes(2);
+});
+
+test("погибший юнит не рисуется", function () {
+  const { scene, renderer } = makeRenderer();
+  const unit = makeUnit(3, 4);
+  const world = makeWorld({ units: [unit] });
+
+  renderer.render(world);
+  const shape = renderer.getUnitShape(unit) as ShapeStub;
+  renderer.refresh(makeWorld({ units: [] }));
+
+  expect(shape.destroy).toHaveBeenCalledTimes(1);
+  expect(renderer.getUnitShape(unit)).toBeUndefined();
+  expect(scene.add.circle).toHaveBeenCalledTimes(1);
+});
+
+test("разрушенное здание перестаёт рисоваться", function () {
+  const { scene, renderer } = makeRenderer();
+  const building = makeBuilding("warehouse", 10, 10);
+  const world = makeWorld({ buildings: [building] });
+
+  renderer.render(world);
+  const shape = renderer.getBuildingShape(building) as ShapeStub;
+  const label = renderer.getBuildingLabel(building) as TextStub;
+  renderer.refresh(makeWorld({ buildings: [] }));
+
+  expect(shape.destroy).toHaveBeenCalledTimes(1);
+  expect(label.destroy).toHaveBeenCalledTimes(1);
+  expect(renderer.getBuildingShape(building)).toBeUndefined();
+  expect(scene.add.rectangle).toHaveBeenCalledTimes(1);
+});
+
+test("допустимая клетка подсвечена одним цветом", function () {
+  const { scene, renderer } = makePathScene();
+
+  renderer.showGodHighlight(new Point(3, 4), true);
+
+  const graphics = scene.add.graphics.mock.results[0]!.value as { lineStyle: jest.Mock };
+  expect(graphics.lineStyle).toHaveBeenCalledWith(
+    gameConfig.scene.god.targetStrokeWidth,
+    gameConfig.scene.god.allowedCellColor
+  );
+});
+
+test("занятая клетка подсвечена запрещающим цветом", function () {
+  const { scene, renderer } = makePathScene();
+
+  renderer.showGodHighlight(new Point(3, 4), false);
+
+  const graphics = scene.add.graphics.mock.results[0]!.value as { lineStyle: jest.Mock };
+  expect(graphics.lineStyle).toHaveBeenCalledWith(
+    gameConfig.scene.god.targetStrokeWidth,
+    gameConfig.scene.god.forbiddenCellColor
+  );
+});
+
+test("подсветка снимается при смене инструмента", function () {
+  const { scene, renderer } = makePathScene();
+
+  renderer.showGodHighlight(new Point(3, 4), true);
+  const graphics = scene.add.graphics.mock.results[0]!.value as { destroy: jest.Mock };
+  renderer.hideGodHighlight();
+
+  expect(graphics.destroy).toHaveBeenCalledTimes(1);
+});
+
+test("повторная подсветка заменяет предыдущую", function () {
+  const { scene, renderer } = makePathScene();
+
+  renderer.showGodHighlight(new Point(3, 4), true);
+  const first = scene.add.graphics.mock.results[0]!.value as { destroy: jest.Mock };
+  renderer.showGodHighlight(new Point(5, 6), false);
+
+  expect(first.destroy).toHaveBeenCalledTimes(1);
+  expect(scene.add.graphics).toHaveBeenCalledTimes(2);
+});
+
+test("снятие подсветки без неё безопасно", function () {
+  const { renderer } = makePathScene();
+
+  expect(() => renderer.hideGodHighlight()).not.toThrow();
+});
+
+function makeDepositWorld(deposits: Deposit[]): GameWorld {
+  return {
+    getDeposits: () => deposits,
+    getBuildings: () => [],
+    getUnits: () => [],
+    getLastPath: () => null,
+    getLineZones: () => [],
+    getGodInfo: () => ({ meteorTargets: [] }),
+  } as unknown as GameWorld;
+}
+
+test("новое месторождение дорисовывается на тике", function () {
+  const { scene, renderer } = makeRenderer();
+  const deposit = makeDeposit("copper_ore");
+
+  renderer.refresh(makeDepositWorld([deposit]));
+
+  expect(scene.add.polygon).toHaveBeenCalledTimes(1);
+  expect(renderer.getShape(deposit)).toBeDefined();
+});
+
+test("повторный тик не дублирует месторождение", function () {
+  const { scene, renderer } = makeRenderer();
+  const deposit = makeDeposit("stone");
+
+  renderer.refresh(makeDepositWorld([deposit]));
+  renderer.refresh(makeDepositWorld([deposit]));
+
+  expect(scene.add.circle).toHaveBeenCalledTimes(1);
 });

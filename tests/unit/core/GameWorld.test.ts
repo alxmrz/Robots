@@ -15,6 +15,10 @@ function makeWorld(): GameWorld {
   return new GameWorld(new WorldMap());
 }
 
+function godTools(world: GameWorld): ReturnType<GameWorld["getGodTools"]> {
+  return world.getGodTools();
+}
+
 function makePoweredWorld(): GameWorld {
   const world = makeWorld();
 
@@ -1074,4 +1078,373 @@ test("getPower отдаёт сеть с батареей штаба", function (
     battery: gameConfig.energy.hqBatteryStart,
     batteryCapacity: gameConfig.energy.hqBatteryCapacity,
   });
+});
+
+test("удар применяется до уборки разрушенного", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+  const god = godTools(world);
+  const cleanup = jest.spyOn(world, "cleanupDestroyed");
+  const damage = jest.spyOn(world, "damageBuilding");
+
+  god.strike(new Point(warehouse.getX(), warehouse.getY()));
+  god.update(gameConfig.god.meteorFlightSeconds * 1000);
+
+  expect(damage).toHaveBeenCalled();
+  expect(damage.mock.invocationCallOrder[0]).toBeLessThan(
+    cleanup.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY
+  );
+});
+
+test("урон снижает прочность здания", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+
+  const dealt = world.damageBuilding(hq, 4000);
+
+  expect(dealt).toBe(4000);
+  expect(hq.getHp()).toBe(hq.getMaxHp() - 4000);
+  expect(hq.getState()).toBe("active");
+});
+
+test("урон юниту возвращает фактический урон", function () {
+  const world = makeWorld();
+  const unit = world.getUnits()[0]!;
+
+  const dealt = world.damageUnit(unit, gameConfig.god.meteorDamage);
+
+  expect(dealt).toBe(unit.getMaxHp());
+  expect(unit.isDestroyed()).toBe(true);
+});
+
+test("снимок режима бога пуст без мишеней", function () {
+  const world = makeWorld();
+
+  expect(world.getGodInfo().meteorTargets).toHaveLength(0);
+});
+
+test("снимок режима бога показывает мишень", function () {
+  const world = makeWorld();
+  const god = godTools(world);
+
+  god.strike(new Point(20, 20));
+
+  expect(world.getGodInfo().meteorTargets).toHaveLength(1);
+});
+
+function kill(unit: { damage: (amount: number) => number; getMaxHp: () => number }): void {
+  unit.damage(unit.getMaxHp());
+}
+
+test("погибший юнит исчезает из мира", function () {
+  const world = makeWorld();
+  const victim = world.getUnits()[0]!;
+  kill(victim);
+
+  world.cleanupDestroyedUnits();
+
+  expect(world.getUnits()).not.toContain(victim);
+  expect(world.getBuilders()).not.toContain(victim);
+});
+
+test("погибший юнит не входит в лимит", function () {
+  const world = makeWorld();
+
+  while (world.canSpawnUnit()) {
+    world.spawnUnit("builder", new Point(20, 20));
+  }
+
+  const victim = world.getUnits()[0]!;
+  kill(victim);
+  world.cleanupDestroyedUnits();
+
+  expect(world.canSpawnUnit()).toBe(true);
+});
+
+test("погибший грузовик снимает рейс", function () {
+  const world = makeWorld();
+  const truck = world.getTrucks()[0]!;
+  const warehouse = findBuilding(world, "warehouse");
+  truck.assignJob({
+    request: null,
+    type: "stone",
+    source: warehouse,
+    target: warehouse,
+    amount: 5,
+  });
+  truck.takeCargo("stone", 5);
+  kill(truck);
+
+  world.cleanupDestroyedUnits();
+
+  expect(world.getTrucks()).not.toContain(truck);
+  expect(world.getUnits()).not.toContain(truck);
+  expect(truck.getJob()).toBeNull();
+  expect(truck.getCargo()).toBeNull();
+});
+
+test("погибший строитель возвращает задачу", function () {
+  const world = makeWorld();
+  const task = plannedWarehouse(world);
+  task.deliver("stone", 50);
+  task.deliver("steel", 20);
+  world.getQueue().add(task);
+  world.dispatchTasks();
+  const builder = world.getBuilders().find((candidate) => candidate.isBusy())!;
+  kill(builder);
+
+  world.cleanupDestroyedUnits();
+
+  expect(world.getQueue().has(task)).toBe(true);
+  expect(world.getBuilders()).not.toContain(builder);
+});
+
+test("погибший строитель без задачи задачу не берёт", function () {
+  const world = makeWorld();
+  const builder = world.getBuilders().find((candidate) => !candidate.isBusy())!;
+  kill(builder);
+
+  world.cleanupDestroyedUnits();
+
+  expect(world.getQueue().isEmpty()).toBe(true);
+  expect(world.getBuilders()).not.toContain(builder);
+});
+
+test("getUnitAt не находит погибшего юнита", function () {
+  const world = makeWorld();
+  world.spawnUnit("builder", new Point(70, 70));
+  const victim = world.getUnitAt(70, 70)!;
+  kill(victim);
+
+  expect(world.getUnitAt(70, 70)).toBeNull();
+});
+
+test("погибший юнит не рисуется", function () {
+  const world = makeWorld();
+  const victim = world.getUnits()[0]!;
+  kill(victim);
+
+  expect(world.getUnits()).not.toContain(victim);
+});
+
+test("метеорит убирает погибшего юнита из мира за тик", function () {
+  const world = makeWorld();
+  const victim = world.getUnits()[0]!;
+  const cell = victim.getPosition();
+  world.getGodTools().strike(new Point(cell.getX(), cell.getY()));
+
+  world.update(gameConfig.god.meteorFlightSeconds * 1000);
+
+  expect(world.getUnits()).not.toContain(victim);
+  expect(world.getUnitAt(cell.getX(), cell.getY())).toBeNull();
+});
+
+test("метеорит убирает разрушенное здание из мира за тик", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+  world.getGodTools().strike(new Point(warehouse.getX(), warehouse.getY()));
+
+  world.update(gameConfig.god.meteorFlightSeconds * 1000);
+
+  expect(world.getBuildings()).not.toContain(warehouse);
+  expect(world.getMap().isFree(warehouse.getX(), warehouse.getY())).toBe(true);
+});
+
+test("снесённое здание освобождает клетки", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+
+  world.applyDemolish(warehouse);
+
+  expect(world.getBuildings()).not.toContain(warehouse);
+  expect(world.getMap().isFree(warehouse.getX(), warehouse.getY())).toBe(true);
+  expect(world.getStore().hasStore(warehouse)).toBe(false);
+});
+
+test("снос снимает задачи и заявки", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+  const task = ConstructionTask.forRepair(warehouse);
+  world.getQueue().add(task);
+  world.syncRequests();
+  const builder = world.getBuilders()[0]!;
+  builder.assignTask(task);
+
+  world.applyDemolish(warehouse);
+
+  expect(world.getQueue().has(task)).toBe(false);
+  expect(world.getRequests().isEmpty()).toBe(true);
+  expect(builder.getTask()).toBeNull();
+});
+
+test("все клетки снесённого здания свободны", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+  const cells = warehouse.getCells();
+
+  world.applyDemolish(warehouse);
+
+  expect(cells.every((cell) => world.getMap().isFree(cell.getX(), cell.getY()))).toBe(true);
+});
+
+test("снос ждёт тика: до update здание на месте", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+
+  world.getGodTools().demolish(new Point(warehouse.getX(), warehouse.getY()));
+
+  expect(world.getBuildings()).toContain(warehouse);
+
+  world.update(1);
+
+  expect(world.getBuildings()).not.toContain(warehouse);
+});
+
+test("снос через инструмент отдаёт снимок сообщения", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+
+  world.getGodTools().demolish(new Point(warehouse.getX(), warehouse.getY()));
+
+  expect(world.getGodInfo().message).toBe("ok");
+});
+
+test("снесённый склад восстанавливается планировщиком", function () {
+  const world = makeWorld();
+  const warehouse = findBuilding(world, "warehouse");
+
+  world.applyDemolish(warehouse);
+
+  expect(world.takePendingRebuild()).toBe("warehouse");
+});
+
+test("добавленное месторождение становится источником", function () {
+  const world = makePoweredWorld();
+  world.addDeposit(new Point(40, 40), "stone");
+  world.addActiveBuilding("mine", new Point(40, 40));
+
+  world.syncMines();
+  world.tickMines(gameConfig.production.mine.seconds * 1000);
+
+  expect(world.getMines()[0]!.getBuffer().getAmount("stone")).toBe(
+    gameConfig.production.mine.amount
+  );
+});
+
+test("новое месторождение появляется на тике", function () {
+  const world = makeWorld();
+  world.getGodTools().placeDeposit(new Point(40, 40), "iron_ore");
+
+  expect(world.getDeposits()).toHaveLength(0);
+
+  world.update(1);
+
+  expect(world.getDeposits()).toHaveLength(1);
+  expect(world.getMap().getDepositAt(40, 40)!.getResourceType()).toBe("iron_ore");
+});
+
+test("поражение при разрушенном штабе", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+  hq.damage(hq.getMaxHp());
+
+  world.update(1);
+
+  expect(world.isDefeated()).toBe(true);
+});
+
+test("поражение после сноса штаба", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+
+  world.applyDemolish(hq);
+
+  expect(world.isDefeated()).toBe(true);
+});
+
+test("поражение не отменяется", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+  hq.damage(hq.getMaxHp());
+  world.update(1);
+
+  world.addActiveBuilding("hq", new Point(20, 20));
+
+  expect(world.isDefeated()).toBe(true);
+});
+
+test("до поражения флаг не выставлен", function () {
+  const world = makeWorld();
+
+  expect(world.isDefeated()).toBe(false);
+});
+
+test("после поражения планировщик молчит", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+  hq.damage(hq.getMaxHp());
+  world.update(1);
+  const planner = (world as unknown as { planner: { update: (elapsedMs: number) => void } }).planner;
+  const update = jest.spyOn(planner, "update");
+
+  world.update(gameConfig.planner.intervalMs);
+
+  expect(update).not.toHaveBeenCalled();
+});
+
+test("после поражения рейсы продолжаются", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+  hq.damage(hq.getMaxHp());
+  world.update(1);
+  const truck = world.getTrucks()[0]!;
+  const warehouse = findBuilding(world, "warehouse");
+  truck.assignJob({
+    request: null,
+    type: "stone",
+    source: warehouse,
+    target: warehouse,
+    amount: 5,
+  });
+  const update = jest.spyOn(truck, "update");
+
+  world.update(1000);
+
+  expect(update).toHaveBeenCalled();
+});
+
+test("canStrike, canDemolish и canPlace видны через мир", function () {
+  const world = makeWorld();
+  const tools = world.getGodTools();
+
+  expect(tools.canStrike(new Point(0, 0))).toBe(true);
+  expect(tools.canDemolish(new Point(0, 0))).toBe(false);
+  expect(tools.canPlace(new Point(0, 0), "stone")).toBe(true);
+});
+
+test("повторные удары применяются оба", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+  const tools = world.getGodTools();
+  const flight = gameConfig.god.meteorFlightSeconds * 1000;
+
+  tools.strike(new Point(hq.getX(), hq.getY()));
+  tools.update(flight);
+  const afterFirst = hq.getHp();
+  tools.strike(new Point(hq.getX(), hq.getY()));
+  tools.update(flight);
+
+  expect(afterFirst).toBe(1000);
+  expect(hq.getHp()).toBe(0);
+  expect(hq.getState()).toBe("destroyed");
+});
+
+test("инструмент не трогает ресурсы поселения", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+  const before = world.getStorageTotal("stone");
+
+  world.getGodTools().strike(new Point(hq.getX(), hq.getY()));
+
+  expect(world.getStorageTotal("stone")).toBe(before);
 });

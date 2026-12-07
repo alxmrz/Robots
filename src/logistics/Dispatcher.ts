@@ -458,6 +458,26 @@ export default class Dispatcher {
     truck.clearJob();
   }
 
+  /**
+   * Снимает рейс погибшего грузовика: заявка освобождается от его резерва, но
+   * перевозимый груз не возвращается — он теряется вместе с юнитом.
+   */
+  public discard(truck: Truck): void {
+    const job = truck.getJob();
+
+    if (job?.request) {
+      this.requests.release(job.request, this.reservedFor(truck, job));
+    }
+
+    truck.clearJob();
+  }
+
+  private reservedFor(truck: Truck, job: TruckJob): number {
+    const cargo = truck.getCargo();
+
+    return cargo ? cargo.amount : job.amount;
+  }
+
   private returnCargo(job: TruckJob, cargo: TruckCargo): void {
     this.sourceStore(job.source).add(cargo.type, cargo.amount);
   }

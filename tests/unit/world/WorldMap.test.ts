@@ -313,3 +313,22 @@ test("удаление дороги сбрасывает стоимость и �
   expect(tile.getSpeedMultiplier()).toBe(1);
   expect(map.isPassable(12, 12)).toBe(true);
 });
+
+test("добавленное месторождение занимает клетку", function () {
+  const map = makeMap();
+  const deposit = new Deposit("stone", 300, [new Point(7, 7)]);
+
+  map.addDeposit(deposit);
+
+  expect(tileAt(map, 7, 7).isOccupied()).toBe(true);
+  expect(tileAt(map, 7, 7).hasDeposit()).toBe(true);
+});
+
+test("клетка добавленного месторождения не застраивается", function () {
+  const map = makeMap();
+  const deposit = new Deposit("stone", 300, [new Point(7, 7)]);
+
+  map.addDeposit(deposit);
+
+  expect(map.isFree(7, 7)).toBe(false);
+});

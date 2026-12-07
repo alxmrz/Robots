@@ -760,3 +760,246 @@ test("сброс обработчика питания при выключени
 
   expect(() => level.handleShutdown()).not.toThrow();
 });
+
+test("клик в режиме инструмента применяет метеорит", function () {
+  const level = createLevel();
+  level.create();
+  level.setGodTool("meteor");
+  const handler = jest.fn();
+  level.setGodChangeHandler(handler);
+
+  level.handlePointerDown(pointerAtWorld(level, 25, 25));
+
+  expect(level.getGodInfo().meteorTargets).toHaveLength(1);
+  expect(level.getSelectionInfo()).toBeNull();
+  expect(handler).toHaveBeenCalled();
+});
+
+test("снимок режима бога отдаёт выбранный инструмент", function () {
+  const level = createLevel();
+  level.create();
+  const handler = jest.fn();
+  level.setGodChangeHandler(handler);
+  handler.mockClear();
+
+  level.setGodTool("meteor");
+  level.setGodTool(null);
+
+  expect(handler).toHaveBeenLastCalledWith(
+    expect.objectContaining({ tool: null, meteorTargets: [] })
+  );
+});
+
+test("тик обновляет снимок мишеней", function () {
+  const level = createLevel();
+  level.create();
+  level.setGodTool("meteor");
+  level.handlePointerDown(pointerAtWorld(level, 25, 25));
+  const handler = jest.fn();
+  level.setGodChangeHandler(handler);
+
+  level.update(0, gameConfig.god.meteorFlightSeconds * 1000);
+
+  expect(handler).toHaveBeenCalledWith(
+    expect.objectContaining({ meteorTargets: [] })
+  );
+});
+
+test("снимок режима бога без мира пуст", function () {
+  const level = createLevel();
+
+  expect(level.getGodInfo()).toStrictEqual({ tool: null, meteorTargets: [], message: null, defeated: false });
+});
+
+test("сброс режима бога при выключении", function () {
+  const level = createLevel();
+  level.create();
+  level.setGodTool("meteor");
+
+  level.handleShutdown();
+
+  expect(level.getGodInfo().tool).toBeNull();
+});
+
+test("клик инструментом сноса снимает здание", function () {
+  const level = createLevel();
+  level.create();
+  const world = level.requireWorld();
+  const warehouse = world.getBuildings().find((building) => building.getType() === "warehouse")!;
+  level.setGodTool("demolish");
+
+  level.handlePointerDown(pointerAtWorld(level, warehouse.getX() * 50 + 25, warehouse.getY() * 50 + 25));
+  level.update(0, 1000);
+
+  expect(world.getBuildings()).not.toContain(warehouse);
+});
+
+test("снимок сообщения сноса", function () {
+  const level = createLevel();
+  level.create();
+  level.setGodTool("demolish");
+
+  level.handlePointerDown(pointerAtWorld(level, 25, 25));
+
+  expect(level.getGodInfo().message).toBe("empty");
+});
+
+test("снимок режима бога содержит сообщение", function () {
+  const level = createLevel();
+  level.create();
+
+  expect(level.getGodInfo().message).toBeNull();
+});
+
+test("снимок режима бога без мира содержит сообщение null", function () {
+  const level = createLevel();
+
+  expect(level.getGodInfo()).toStrictEqual({
+    tool: null,
+    meteorTargets: [],
+    message: null,
+    defeated: false,
+  });
+});
+
+test("тип месторождения доходит до мира", function () {
+  const level = createLevel();
+  level.create();
+  level.setGodTool("deposit");
+  level.setDepositType("uranium_ore");
+
+  level.handlePointerDown(pointerAtWorld(level, 25, 25));
+  level.update(0, 1000);
+
+  const deposit = level.requireMap().getDepositAt(0, 0);
+  expect(deposit).not.toBeNull();
+  expect(deposit!.getResourceType()).toBe("uranium_ore");
+});
+
+test("снимок поражения в информации", function () {
+  const level = createLevel();
+  level.create();
+  const world = level.requireWorld();
+  const hq = world.getBuildings().find((building) => building.getType() === "hq")!;
+  hq.damage(hq.getMaxHp());
+
+  level.update(0, 1000);
+
+  expect(level.getGodInfo().defeated).toBe(true);
+});
+
+test("подсветка допустимой клетки обновляется на движении указателя", function () {
+  const level = createLevel();
+  level.create();
+  level.setGodTool("meteor");
+  const highlight = jest.spyOn(level.requireRenderer(), "showGodHighlight");
+
+  level.handlePointerMove(pointerAtWorld(level, 25, 25));
+
+  expect(highlight).toHaveBeenCalledWith(
+    expect.any(Object),
+    true
+  );
+});
+
+test("движение указателя без инструмента не подсвечивает", function () {
+  const level = createLevel();
+  level.create();
+  const highlight = jest.spyOn(level.requireRenderer(), "showGodHighlight");
+
+  level.handlePointerMove(pointerAtWorld(level, 25, 25));
+
+  expect(highlight).not.toHaveBeenCalled();
+});
+
+test("смена инструмента снимает подсветку", function () {
+  const level = createLevel();
+  level.create();
+  const hide = jest.spyOn(level.requireRenderer(), "hideGodHighlight");
+
+  level.setGodTool("meteor");
+
+  expect(hide).toHaveBeenCalled();
+});
+
+test("выбор инструмента до create не падает при снятии подсветки", function () {
+  const level = createLevel();
+
+  expect(() => level.setGodTool("meteor")).not.toThrow();
+});
+
+test("занятая клетка подсвечена как запрещённая", function () {
+  const level = createLevel();
+  level.create();
+  level.setGodTool("deposit");
+  const highlight = jest.spyOn(level.requireRenderer(), "showGodHighlight");
+  const hq = level.requireWorld().getBuildings().find((building) => building.getType() === "hq")!;
+
+  level.handlePointerMove(pointerAtWorld(level, hq.getX() * 50 + 25, hq.getY() * 50 + 25));
+
+  expect(highlight).toHaveBeenCalledWith(expect.any(Object), false);
+});
+
+test("на паузе снос помечается как отложенный", function () {
+  const level = createLevel();
+  level.create();
+  const world = level.requireWorld();
+  const warehouse = world.getBuildings().find((building) => building.getType() === "warehouse")!;
+  level.setGodTool("demolish");
+  level.clock.pause();
+
+  level.handlePointerDown(pointerAtWorld(level, warehouse.getX() * 50 + 25, warehouse.getY() * 50 + 25));
+
+  expect(level.getGodInfo().message).toBe("paused");
+});
+
+test("клик без инструмента не помечает паузу", function () {
+  const level = createLevel();
+  level.create();
+  level.clock.pause();
+
+  level.handlePointerDown(pointerAtWorld(level, 25, 25));
+
+  expect(level.getGodInfo().message).toBeNull();
+});
+
+test("движение указателя в режиме сноса проверяет допустимость", function () {
+  const level = createLevel();
+  level.create();
+  level.setGodTool("demolish");
+  const highlight = jest.spyOn(level.requireRenderer(), "showGodHighlight");
+  const warehouse = level.requireWorld()
+    .getBuildings()
+    .find((building) => building.getType() === "warehouse")!;
+
+  level.handlePointerMove(
+    pointerAtWorld(level, warehouse.getX() * 50 + 25, warehouse.getY() * 50 + 25)
+  );
+
+  expect(highlight).toHaveBeenCalledWith(expect.any(Object), true);
+});
+
+test("клик в режиме прицеливания не меняет выбор", function () {
+  const level = createLevel();
+  level.create();
+  level.handlePointerDown(buildingCenterOf(level, "warehouse"));
+  const before = level.getSelectionInfo();
+  level.setGodTool("meteor");
+
+  level.handlePointerDown(buildingCenterOf(level, "hq"));
+
+  expect(level.getSelectionInfo()).toStrictEqual(before);
+});
+
+test("отмена инструмента возвращает выбор", function () {
+  const level = createLevel();
+  level.create();
+  level.setGodTool("meteor");
+  level.setGodTool(null);
+
+  level.handlePointerDown(buildingCenterOf(level, "hq"));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
+  expect(info.kind).toBe("building");
+  expect(info.building.type).toBe("hq");
+});

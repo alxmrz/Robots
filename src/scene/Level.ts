@@ -18,6 +18,8 @@ import type { UnitInfo } from "@app/units/Unit";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
 import type { ProductionInfo } from "@app/production/ProductionOrder";
 import type { PowerInfo } from "@app/energy/PowerInfo";
+import type { GodTool, GodMessage } from "@app/god/GodTool";
+import type { ResourceType } from "@app/economy/ResourceType";
 
 const PAUSE_KEY = " ";
 const SPEED_KEYS = gameConfig.clock.speeds.filter((speed) => speed > 0).map(String);
@@ -45,6 +47,21 @@ export type SelectionChangeHandler = (info: SelectedInfo | null) => void;
 export type StoreChangeHandler = (info: ResourceStoreInfo | null) => void;
 export type SimulationChangeHandler = (info: SimulationInfo) => void;
 export type PowerChangeHandler = (info: PowerInfo) => void;
+export type GodChangeHandler = (info: GodPanelInfo) => void;
+
+/** Снимок режима бога для панели интерфейса: выбранный инструмент и мишени. */
+export interface GodPanelInfo {
+  tool: GodTool | null;
+  meteorTargets: GodCell[];
+  message: GodMessage | null;
+  defeated: boolean;
+}
+
+/** Клетка снимка для Vue: без доменного `Point`. */
+export interface GodCell {
+  x: number;
+  y: number;
+}
 
 export interface PointerLike {
   x: number;
@@ -83,6 +100,12 @@ export default class Level extends Phaser.Scene {
 
   private powerChangeHandler: PowerChangeHandler | null;
 
+  private godChangeHandler: GodChangeHandler | null;
+
+  private godTool: GodTool | null;
+
+  private depositType: ResourceType;
+
   public constructor() {
     super();
     this.clock = new GameClock();
@@ -96,6 +119,9 @@ export default class Level extends Phaser.Scene {
     this.storeChangeHandler = null;
     this.simulationChangeHandler = null;
     this.powerChangeHandler = null;
+    this.godChangeHandler = null;
+    this.godTool = null;
+    this.depositType = "stone";
   }
 
   public create(): void {
@@ -152,6 +178,7 @@ export default class Level extends Phaser.Scene {
 
     this.cursors = keyboard.createCursorKeys();
     this.input.on("pointerdown", this.handlePointerDown, this);
+    this.input.on("pointermove", this.handlePointerMove, this);
     keyboard.on("keydown", this.handleKeyDown, this);
     this.input.on("wheel", this.handleWheel, this);
     this.events.once("shutdown", this.handleShutdown, this);
@@ -189,6 +216,7 @@ export default class Level extends Phaser.Scene {
     this.notifyStore();
     this.notifyPower();
     this.notifySelection();
+    this.notifyGod();
   }
 
   private panCamera(delta: number): void {
@@ -223,7 +251,118 @@ export default class Level extends Phaser.Scene {
   }
 
   public handlePointerDown(pointer: PointerLike): void {
-    this.selectAt(this.toWorldPoint(pointer));
+    const cell = this.toWorldPoint(pointer);
+
+    if (this.godTool) {
+      this.applyGodTool(cell);
+      this.hideGodHighlight();
+      return;
+    }
+
+    this.selectAt(cell);
+  }
+
+  /**
+   * Запоминает клетку под указателем и обновляет подсветку допустимости, чтобы
+   * она совпадала с доменной проверкой инструмента.
+   */
+  public handlePointerMove(pointer: PointerLike): void {
+    if (!this.godTool) {
+      return;
+    }
+
+    const cell = this.toWorldPoint(pointer);
+
+    this.requireRenderer().showGodHighlight(cell, this.canApplyGodTool(cell));
+  }
+
+  private canApplyGodTool(cell: Point): boolean {
+    const tools = this.requireWorld().getGodTools();
+
+    if (this.godTool === "meteor") {
+      return tools.canStrike(cell);
+    }
+
+    if (this.godTool === "demolish") {
+      return tools.canDemolish(cell);
+    }
+
+    return tools.canPlace(cell, this.depositType);
+  }
+
+  /**
+   * Применяет выбранный инструмент к клетке. В режиме прицеливания клик не
+   * меняет выбранный объект: сцена только передаёт намерение миру.
+   */
+  public applyGodTool(cell: Point): void {
+    if (this.godTool) {
+      this.applyTool(this.godTool, cell);
+      this.markPausedIfNeeded();
+    }
+
+    this.refreshGod();
+  }
+
+  private markPausedIfNeeded(): void {
+    if (this.clock.isPaused()) {
+      this.requireWorld().getGodTools().markPaused();
+    }
+  }
+
+  private applyTool(tool: GodTool, cell: Point): void {
+    const handlers: Record<GodTool, (target: Point) => void> = {
+      meteor: (target) => this.requireWorld().getGodTools().strike(target),
+      demolish: (target) => this.requireWorld().getGodTools().demolish(target),
+      deposit: (target) => this.requireWorld().getGodTools().placeDeposit(target, this.depositType),
+    };
+
+    handlers[tool](cell);
+  }
+
+  public setGodTool(tool: GodTool | null): void {
+    this.godTool = tool;
+    this.hideGodHighlight();
+    this.notifyGod();
+  }
+
+  private hideGodHighlight(): void {
+    this.sceneRenderer?.hideGodHighlight();
+  }
+
+  public setDepositType(type: ResourceType): void {
+    this.depositType = type;
+  }
+
+  public setGodChangeHandler(handler: GodChangeHandler | null): void {
+    this.godChangeHandler = handler;
+  }
+
+  public getGodInfo(): GodPanelInfo {
+    const info = this.world
+      ? this.world.getGodInfo()
+      : { meteorTargets: [], message: null, defeated: false };
+
+    return {
+      tool: this.godTool,
+      meteorTargets: info.meteorTargets.map((target) => ({ x: target.getX(), y: target.getY() })),
+      message: info.message,
+      defeated: info.defeated,
+    };
+  }
+
+  private notifyGod(): void {
+    if (!this.godChangeHandler) {
+      return;
+    }
+
+    this.godChangeHandler(this.getGodInfo());
+  }
+
+  private refreshGod(): void {
+    if (this.world) {
+      this.requireRenderer().refreshMeteorTargets(this.world.getGodInfo().meteorTargets);
+    }
+    this.notifyGod();
   }
 
   private selectAt(cell: Point): void {
@@ -485,6 +624,9 @@ export default class Level extends Phaser.Scene {
     this.storeChangeHandler = null;
     this.simulationChangeHandler = null;
     this.powerChangeHandler = null;
+    this.godChangeHandler = null;
+    this.godTool = null;
+    this.depositType = "stone";
     this.cursors = null;
     this.clearSelectionHighlight();
   }

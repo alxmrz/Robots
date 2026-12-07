@@ -34,7 +34,7 @@ import Dispatcher from "@app/logistics/Dispatcher";
 import type { LogisticsWorld } from "@app/logistics/Dispatcher";
 import type { BuildingType } from "@app/buildings/BuildingType";
 import type WorldMap from "@app/world/WorldMap";
-import type Deposit from "@app/world/Deposit";
+import Deposit from "@app/world/Deposit";
 import ProductionManager from "@app/production/ProductionManager";
 import type { ProductionWorld } from "@app/production/Producer";
 import type { ProductionOrderKey } from "@app/production/ProductionOrder";
@@ -47,6 +47,9 @@ import type { SupplySource } from "@app/logistics/Dispatcher";
 import PowerNetwork from "@app/energy/PowerNetwork";
 import type { PowerInfo, PowerLineZone } from "@app/energy/PowerInfo";
 import type { PowerWorld } from "@app/energy/PowerNetwork";
+import GodTools from "@app/god/GodTools";
+import type { GodWorld } from "@app/god/GodWorld";
+import type { GodInfo } from "@app/god/GodTool";
 
 const UNIT_SPAWN_OFFSET = 3;
 const ROAD_BUILDING_TYPE = "road";
@@ -64,7 +67,7 @@ export interface PathTrace {
 }
 
 export default class GameWorld
-  implements LogisticsWorld, ProductionWorld, PowerWorld, PlanningWorld
+  implements LogisticsWorld, ProductionWorld, PowerWorld, PlanningWorld, GodWorld
 {
   private map: WorldMap;
 
@@ -108,6 +111,10 @@ export default class GameWorld
 
   private pendingRebuilds: BuildingType[];
 
+  private god: GodTools;
+
+  private defeat: boolean;
+
   public constructor(map: WorldMap) {
     this.map = map;
     this.store = new WarehouseNetwork();
@@ -137,6 +144,8 @@ export default class GameWorld
       new WorkforceNeed(this),
     ]);
     this.roadPlanner = new RoadPlanner(this.registry);
+    this.god = new GodTools(this);
+    this.defeat = false;
     this.createStartScene();
   }
 
@@ -218,8 +227,11 @@ export default class GameWorld
       return;
     }
 
+    this.god.update(elapsedMs);
     this.cleanupDestroyed();
-    this.planner.update(elapsedMs);
+    this.cleanupDestroyedUnits();
+    this.detectDefeat();
+    this.updatePlanner(elapsedMs);
     this.syncRequests();
     this.dispatcher.update(this, this.trucks);
     this.tickTrucks(elapsedMs);
@@ -233,6 +245,31 @@ export default class GameWorld
 
   public syncRequests(): void {
     this.queue.list().forEach((task) => this.ensureTaskRequests(task));
+  }
+
+  private updatePlanner(elapsedMs: number): void {
+    if (!this.defeat) {
+      this.planner.update(elapsedMs);
+    }
+  }
+
+  /**
+   * Поражение — терминальный флаг мира: он выставляется, как только в карте не
+   * осталось штаба, и больше не снимается. Новые задачи после него не ставятся,
+   * но существующие рейсы и производство продолжаются.
+   */
+  private detectDefeat(): void {
+    if (!this.defeat && !this.hasHeadquarters()) {
+      this.defeat = true;
+    }
+  }
+
+  private hasHeadquarters(): boolean {
+    return this.getBuildings().some((building) => building.getType() === HEADQUARTERS_TYPE);
+  }
+
+  public isDefeated(): boolean {
+    return this.defeat;
   }
 
   /**
@@ -292,6 +329,47 @@ export default class GameWorld
 
   public takePendingRebuild(): BuildingType | null {
     return this.pendingRebuilds.shift() ?? null;
+  }
+
+  /**
+   * Убирает погибших юнитов из мира: строитель возвращает задачу в очередь,
+   * грузовик теряет рейс и груз, юнит исчезает из всех списков и рендера.
+   */
+  public cleanupDestroyedUnits(): void {
+    this.units
+      .filter((unit) => unit.isDestroyed())
+      .forEach((unit) => this.removeDestroyedUnit(unit));
+  }
+
+  private removeDestroyedUnit(unit: Unit): void {
+    this.releaseUnitWork(unit);
+    this.units = this.units.filter((candidate) => candidate !== unit);
+    this.builders = this.builders.filter((candidate) => candidate !== unit);
+    this.trucks = this.trucks.filter((candidate) => candidate !== unit);
+  }
+
+  private releaseUnitWork(unit: Unit): void {
+    if (unit instanceof Builder) {
+      this.releaseBuilderTask(unit);
+      return;
+    }
+
+    this.discardTruckJob(unit);
+  }
+
+  private releaseBuilderTask(builder: Builder): void {
+    const task = builder.getTask();
+
+    if (task) {
+      this.queue.add(task);
+      builder.clearTask();
+    }
+  }
+
+  private discardTruckJob(unit: Unit): void {
+    if (unit instanceof Truck) {
+      this.dispatcher.discard(unit);
+    }
   }
 
   private ensureTaskRequests(task: ConstructionTask): void {
@@ -659,11 +737,15 @@ export default class GameWorld
   }
 
   public getUnits(): Unit[] {
-    return this.units.slice();
+    return this.aliveUnits();
   }
 
   public getUnitAt(x: number, y: number): Unit | null {
-    return this.units.find((unit) => unit.getPosition().equals(new Point(x, y))) ?? null;
+    return this.aliveUnits().find((unit) => unit.getPosition().equals(new Point(x, y))) ?? null;
+  }
+
+  private aliveUnits(): Unit[] {
+    return this.units.filter((unit) => !unit.isDestroyed());
   }
 
   public getBuilders(): Builder[] {
@@ -731,10 +813,6 @@ export default class GameWorld
     return this.aliveUnits().length < gameConfig.units.limit;
   }
 
-  private aliveUnits(): Unit[] {
-    return this.units.filter((unit) => !unit.isDestroyed());
-  }
-
   public spawnCellFor(building: Building): Point | null {
     return this.findApproach(building);
   }
@@ -782,5 +860,43 @@ export default class GameWorld
 
   public getPower(): PowerNetwork {
     return this.power;
+  }
+
+  public damageBuilding(building: Building, amount: number): number {
+    return building.damage(amount);
+  }
+
+  public damageUnit(unit: Unit, amount: number): number {
+    return unit.damage(amount);
+  }
+
+  /**
+   * Удаляет здание целиком через общий путь разрушения: клетки освобождаются,
+   * задачи и заявки снимаются, тип ждёт восстановления, как при обычной гибели.
+   */
+  public applyDemolish(building: Building): void {
+    building.damage(building.getHp());
+    this.cleanupDestroyed();
+    this.detectDefeat();
+  }
+
+  public addDeposit(target: Point, type: ResourceType): void {
+    const deposit = new Deposit(type, gameConfig.world.newDepositAmount, [
+      new Point(target.getX(), target.getY()),
+    ]);
+
+    this.map.addDeposit(deposit);
+  }
+
+  public getGodInfo(): GodInfo {
+    return {
+      meteorTargets: this.god.getMeteorTargets(),
+      message: this.god.getMessage(),
+      defeated: this.defeat,
+    };
+  }
+
+  public getGodTools(): GodTools {
+    return this.god;
   }
 }

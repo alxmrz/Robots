@@ -84,6 +84,7 @@ test("штаб не отстраивается", function () {
 
   expect(need.plan()).toBe(false);
   expect(world.queue.isEmpty()).toBe(true);
+  expect(world.map.getBuildings().some((building) => building.getType() === "hq")).toBe(true);
 });
 
 test("нет повреждений и восстановления — тишина", function () {

@@ -149,3 +149,15 @@ test("цвет зоны ЛЭП", function () {
   expect(typeof gameConfig.scene.debug.powerZoneColor).toBe("number");
   expect(gameConfig.scene.debug.powerZoneColor).not.toBe(gameConfig.scene.debug.pathColor);
 });
+
+test("числа режима бога", function () {
+  expect(gameConfig.god.meteorRadiusTiles).toBe(5);
+  expect(gameConfig.god.meteorFlightSeconds).toBe(5);
+  expect(gameConfig.god.meteorDamage).toBe(1000);
+  expect(gameConfig.god.meteorGuaranteedFraction).toBe(0.8);
+  expect(gameConfig.scene.god.targetColor).not.toBe(gameConfig.scene.god.allowedCellColor);
+  expect(gameConfig.scene.god.allowedCellColor).not.toBe(
+    gameConfig.scene.god.forbiddenCellColor
+  );
+  expect(typeof gameConfig.scene.god.targetStrokeWidth).toBe("number");
+});

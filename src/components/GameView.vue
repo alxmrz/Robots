@@ -109,6 +109,60 @@
         </ul>
       </template>
       <h3 class="debug-title">
+        Режим бога:
+      </h3>
+      <p
+        id="godState"
+        class="debug-value"
+      >
+        {{ godStateText }}
+      </p>
+      <p
+        id="godMessage"
+        class="debug-value"
+      >
+        {{ godMessageText }}
+      </p>
+      <p
+        v-if="godInfo.defeated"
+        id="defeatState"
+        class="debug-value debug-defeat"
+      >
+        Поселение пало
+      </p>
+      <div class="god-tools">
+        <button
+          v-for="tool in GOD_TOOLS"
+          :key="tool.value"
+          type="button"
+          :class="{ 'god-active': godInfo.tool === tool.value }"
+          @click="selectGodTool(tool.value)"
+        >
+          {{ tool.label }}
+        </button>
+        <button
+          type="button"
+          :disabled="godInfo.tool === null"
+          @click="cancelGodTool"
+        >
+          Отмена
+        </button>
+      </div>
+      <div
+        v-if="godInfo.tool === 'deposit'"
+        class="god-tools"
+      >
+        <button
+          v-for="type in minableTypes"
+          :key="type"
+          type="button"
+          :class="{ 'god-active': depositType === type }"
+          @click="selectDepositType(type)"
+        >
+          {{ RESOURCE_LABELS[type] ?? type }}
+        </button>
+      </div>
+      <h3 class="debug-title">
         Склад выбранного объекта:
       </h3>
       <p
@@ -138,9 +192,11 @@
 import { computed, ref } from 'vue';
 import useGame from './composables/useGame';
 import { RESOURCE_TYPES, type ResourceType } from '@app/economy/ResourceType';
+import gameConfig from '@app/config/gameConfig';
 import type { ResourceStoreInfo } from '@app/economy/ResourceStore';
 import type { SelectedInfo } from '@app/scene/Level';
 import type { UnitType } from '@app/units/Unit';
+import type { GodTool } from '@app/god/GodTool';
 
 type NonDepositSelection = Exclude<SelectedInfo, { kind: 'deposit' }>;
 
@@ -187,8 +243,59 @@ const BUILDING_STATES: Record<string, string> = {
 
 const EMPTY_VALUE = '—';
 
+interface GodToolChoice {
+  value: GodTool;
+  label: string;
+}
+
+const GOD_TOOLS: GodToolChoice[] = [
+  { value: 'meteor', label: 'Метеорит' },
+  { value: 'demolish', label: 'Снос' },
+  { value: 'deposit', label: 'Месторождение' },
+];
+
+const GOD_TOOL_HINTS: Record<GodTool, string> = {
+  meteor: 'выберите точку падения',
+  demolish: 'выберите здание',
+  deposit: 'выберите свободную клетку',
+};
+
+const GOD_MESSAGES: Record<string, string> = {
+  ok: 'Готово',
+  empty: 'Здание не выбрано',
+  deposit: 'Месторождения не удаляются',
+  occupied: 'Клетка занята',
+  out_of_bounds: 'За границей карты',
+  not_minable: 'Ресурс не добывается',
+  paused: 'Применится после снятия паузы',
+};
 const container = ref<HTMLElement | null>(null);
-const { selectionInfo, storeInfo, simulation, power, mouseX, mouseY, onMouseMove, onPointerLeave } = useGame(container);
+const {
+  selectionInfo,
+  storeInfo,
+  simulation,
+  power,
+  godInfo,
+  mouseX,
+  mouseY,
+  onMouseMove,
+  onPointerLeave,
+  setGodTool,
+  setDepositType,
+  cancelGodTool,
+} = useGame(container);
+
+const minableTypes = computed(() => gameConfig.economy.minableResources);
+const depositType = ref<ResourceType>(gameConfig.economy.minableResources[0] ?? 'stone');
+
+function selectGodTool(tool: GodTool): void {
+  setGodTool(tool);
+}
+
+function selectDepositType(type: ResourceType): void {
+  depositType.value = type;
+  setDepositType(type);
+}
 
 const depositSelection = computed(() => depositOf(selectionInfo.value));
 
@@ -224,6 +331,18 @@ const healthSelection = computed(() => buildingSelection.value ?? unitSelection.
 const simulationText = computed(() => {
   if (simulation.value.paused) return 'Пауза';
   return `Скорость ×${simulation.value.speed}`;
+});
+
+const godStateText = computed(() => {
+  const tool = godInfo.value.tool;
+
+  return tool ? `Выбран: ${GOD_TOOL_HINTS[tool]}` : 'Инструмент не выбран';
+});
+
+const godMessageText = computed(() => {
+  const message = godInfo.value.message;
+
+  return message ? GOD_MESSAGES[message] ?? message : EMPTY_VALUE;
 });
 
 const powerOutput = computed(() => String(power.value?.output ?? 0));
@@ -445,5 +564,31 @@ function unitText(info: { type: UnitType; busy: boolean }): string {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.god-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+}
+
+.god-tools button {
+  padding: 0.25rem 0.5rem;
+  border: 0.0625rem solid #b0b0b0;
+  border-radius: 0.25rem;
+  background: #ffffff;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.god-tools button.god-active {
+  border-color: #d50000;
+  background: #ffebee;
+}
+
+.debug-defeat {
+  color: #d50000;
+  font-weight: 600;
 }
 </style>
