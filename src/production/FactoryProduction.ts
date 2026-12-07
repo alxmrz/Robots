@@ -13,7 +13,7 @@ import type Building from "@app/buildings/Building";
 export default class FactoryProduction extends Producer {
   private program: FactoryProgram;
 
-  constructor(
+  public constructor(
     building: Building,
     world: ProductionWorld,
     program: FactoryProgram = new FactoryProgram(),

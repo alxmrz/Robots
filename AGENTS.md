@@ -106,8 +106,8 @@
 - `src/scene/` — Phaser-адаптеры: `Level.ts` (сцена, составной выбор месторождения/здания/
   юнита), `SceneRenderer.ts` (сетка, месторождения, здания, юниты), `CameraController.ts`
   (bounds, зум, панорамирование), `depositVisual.ts`.
-- `src/components/` — Vue-обёртка на Composition API: `App.vue` → `layouts/Main.vue` →
-  `Game.vue`; `composables/useGame.ts` создаёт `Phaser.Game` с `scene/Level` после
+- `src/components/` — Vue-обёртка на Composition API: `App.vue` → `layouts/MainLayout.vue` →
+  `GameView.vue`; `composables/useGame.ts` создаёт `Phaser.Game` с `scene/Level` после
   монтирования и отдаёт сцене колбэки выбора, склада и симуляции.
 - `tests/` — Jest-тесты (`tests/unit`, `tests/integration`) и стабы сцены
   (`tests/helpers/scene.ts`).

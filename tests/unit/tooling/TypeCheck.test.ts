@@ -12,32 +12,46 @@ const FIXTURES = path.join(ROOT, "tests", "fixtures");
 
 function compile(fileName: string): CompileResult {
   try {
-    const output = execFileSync(
-      process.execPath,
-      [
-        TSC,
-        "--noEmit",
-        "--strict",
-        "--target",
-        "ES2022",
-        "--module",
-        "ESNext",
-        "--moduleResolution",
-        "Bundler",
-        path.join(FIXTURES, fileName),
-      ],
-      { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
-    );
-
-    return { status: 0, output };
+    return { status: 0, output: runTsc(fileName) };
   } catch (error) {
-    const failure = error as { status?: number; stdout?: string; stderr?: string };
-
-    return {
-      status: failure.status ?? 1,
-      output: `${failure.stdout ?? ""}${failure.stderr ?? ""}`,
-    };
+    return failureResult(error);
   }
+}
+
+function runTsc(fileName: string): string {
+  return execFileSync(process.execPath, tscArgs(fileName), {
+    cwd: ROOT,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+function failureResult(error: unknown): CompileResult {
+  const failure = error as { status?: number; stdout?: string; stderr?: string };
+
+  return {
+    status: failure.status ?? 1,
+    output: joinOutput(failure.stdout, failure.stderr),
+  };
+}
+
+function joinOutput(stdout: string | undefined, stderr: string | undefined): string {
+  return `${stdout ?? ""}${stderr ?? ""}`;
+}
+
+function tscArgs(fileName: string): string[] {
+  return [
+    TSC,
+    "--noEmit",
+    "--strict",
+    "--target",
+    "ES2022",
+    "--module",
+    "ESNext",
+    "--moduleResolution",
+    "Bundler",
+    path.join(FIXTURES, fileName),
+  ];
 }
 
 test("tsc принимает корректный файл", function () {

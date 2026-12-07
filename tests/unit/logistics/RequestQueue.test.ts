@@ -5,13 +5,19 @@ import type { BuildingType } from "@app/buildings/BuildingType";
 
 function makeTask(
   type: BuildingType = "warehouse",
-  x = 10,
-  y = 10
+  x?: number,
+  y?: number
 ): ConstructionTask {
-  const building = makeBuilding(type, x, y, "planned");
+  const building = makeBuilding(type, pick(x), pick(y), "planned");
 
   return ConstructionTask.forBuild(definition(type), building);
 }
+
+function pick(value: number | undefined): number {
+  return value === undefined ? DEFAULT_COORDINATE : value;
+}
+
+const DEFAULT_COORDINATE = 10;
 
 test("приоритет получателя", function () {
   const queue = new RequestQueue();

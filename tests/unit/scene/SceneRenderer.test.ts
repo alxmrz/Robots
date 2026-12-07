@@ -134,13 +134,19 @@ function makePathScene(): { scene: PathSceneHarness; renderer: SceneRenderer; gr
   return { scene, renderer: setup.renderer, graphics };
 }
 
-function makeUnit(x = 3, y = 4, type = "builder"): Unit {
+function makeUnit(x?: number, y?: number, type?: string): Unit {
+  const cell = new Point((x ?? DEFAULT_X) * 50 + 25, (y ?? DEFAULT_Y) * 50 + 25);
+
   return {
-    getType: () => type,
-    getPixelPosition: () => new Point(x * 50 + 25, y * 50 + 25),
+    getType: () => type ?? "builder",
+    getPixelPosition: () => cell,
     getInfo: () => ({ state: "" }),
   } as unknown as Unit;
 }
+
+const DEFAULT_X = 3;
+
+const DEFAULT_Y = 4;
 
 function makeTruckUnit(state: string, x = 3, y = 4): Unit {
   return {

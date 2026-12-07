@@ -6,15 +6,21 @@ import type { BuildingState } from "@app/buildings/Building";
 
 export const registry = new BuildingRegistry();
 
+const DEFAULT_POSITION = 10;
+
 export function definition(type: BuildingType): BuildingDefinition {
   return registry.get(type);
 }
 
 export function makeBuilding(
   type: BuildingType,
-  x = 10,
-  y = 10,
-  state: BuildingState = "active"
+  x: number = DEFAULT_POSITION,
+  y: number = DEFAULT_POSITION,
+  state?: BuildingState
 ): Building {
-  return new Building(definition(type), x, y, state);
+  return new Building(definition(type), x, y, resolveState(state));
+}
+
+function resolveState(state: BuildingState | undefined): BuildingState {
+  return state ?? "active";
 }

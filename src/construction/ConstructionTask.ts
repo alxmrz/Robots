@@ -23,7 +23,7 @@ export default class ConstructionTask {
 
   private priority: number;
 
-  constructor(
+  public constructor(
     kind: ConstructionKind,
     building: Building,
     cost: BuildingCost,
@@ -39,7 +39,7 @@ export default class ConstructionTask {
     this.priority = priority;
   }
 
-  static forBuild(definition: BuildingDefinition, building: Building): ConstructionTask {
+  public static forBuild(definition: BuildingDefinition, building: Building): ConstructionTask {
     return new ConstructionTask(
       "build",
       building,
@@ -49,7 +49,7 @@ export default class ConstructionTask {
     );
   }
 
-  static forRepair(building: Building): ConstructionTask {
+  public static forRepair(building: Building): ConstructionTask {
     const definition = building.getDefinition();
     const fraction = damageFraction(building);
     const cost = scaleCost(definition.getCost(), fraction);
@@ -58,35 +58,35 @@ export default class ConstructionTask {
     return new ConstructionTask("repair", building, cost, requiredMs, definition.getPriority());
   }
 
-  getKind(): ConstructionKind {
+  public getKind(): ConstructionKind {
     return this.kind;
   }
 
-  getBuilding(): Building {
+  public getBuilding(): Building {
     return this.building;
   }
 
-  getCost(): BuildingCost {
+  public getCost(): BuildingCost {
     return { ...this.cost };
   }
 
-  getDelivered(): BuildingCost {
+  public getDelivered(): BuildingCost {
     return { ...this.delivered };
   }
 
-  getRequiredMs(): number {
+  public getRequiredMs(): number {
     return this.requiredMs;
   }
 
-  getProgressMs(): number {
+  public getProgressMs(): number {
     return this.progressMs;
   }
 
-  getPriority(): number {
+  public getPriority(): number {
     return this.priority;
   }
 
-  deliver(type: ResourceType, amount: number): number {
+  public deliver(type: ResourceType, amount: number): number {
     const accepted = Math.max(0, Math.min(amount, this.getRemaining(type)));
 
     this.delivered[type] = (this.delivered[type] ?? 0) + accepted;
@@ -94,17 +94,19 @@ export default class ConstructionTask {
     return accepted;
   }
 
-  getRemaining(type: ResourceType): number {
+  public getRemaining(type: ResourceType): number {
     return Math.max(0, (this.cost[type] ?? 0) - (this.delivered[type] ?? 0));
   }
 
-  isReady(): boolean {
-    return costTypes(this.cost).every(
-      (type) => (this.delivered[type] ?? 0) >= this.cost[type]!
-    );
+  public isReady(): boolean {
+    return costTypes(this.cost).every((type) => {
+      const required = this.cost[type] ?? 0;
+
+      return (this.delivered[type] ?? 0) >= required;
+    });
   }
 
-  addProgress(elapsedMs: number): void {
+  public addProgress(elapsedMs: number): void {
     if (elapsedMs <= 0) {
       return;
     }
@@ -112,11 +114,11 @@ export default class ConstructionTask {
     this.progressMs += elapsedMs;
   }
 
-  isComplete(): boolean {
+  public isComplete(): boolean {
     return this.progressMs >= this.requiredMs;
   }
 
-  complete(): void {
+  public complete(): void {
     if (this.kind === "build") {
       this.building.setState("active");
       return;
@@ -133,7 +135,7 @@ export function damageFraction(building: Building): number {
 
 export function scaleCost(cost: BuildingCost, fraction: number): BuildingCost {
   return costTypes(cost).reduce<BuildingCost>((total, type) => {
-    total[type] = Math.ceil(cost[type]! * fraction);
+    total[type] = Math.ceil((cost[type] ?? 0) * fraction);
     return total;
   }, {});
 }

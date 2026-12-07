@@ -1,9 +1,8 @@
-import Phaser from "phaser";
+import type Phaser from "phaser";
 import Level from "@app/scene/Level";
 import gameConfig from "@app/config/gameConfig";
 import { withSceneStubs } from "../../helpers/scene";
-import type { CameraLike, MockedFactories, TextStub } from "../../helpers/scene";
-import type { DepositShape } from "@app/scene/SceneRenderer";
+import type { CameraLike, MockedFactories } from "../../helpers/scene";
 import type SceneRenderer from "@app/scene/SceneRenderer";
 import type { SelectedInfo } from "@app/scene/Level";
 import Point from "@app/core/Point";

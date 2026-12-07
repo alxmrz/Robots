@@ -11,33 +11,33 @@ export interface CameraPort {
 }
 
 export default class CameraController {
-  camera: CameraPort;
+  private camera: CameraPort;
 
-  constructor(camera: CameraPort) {
+  public constructor(camera: CameraPort) {
     this.camera = camera;
   }
 
-  setBounds(widthPx: number, heightPx: number): void {
+  public setBounds(widthPx: number, heightPx: number): void {
     this.camera.setBounds(0, 0, widthPx, heightPx);
   }
 
-  zoomIn(): void {
+  public zoomIn(): void {
     this.setZoom(this.camera.zoom + gameConfig.camera.zoomStep);
   }
 
-  zoomOut(): void {
+  public zoomOut(): void {
     this.setZoom(this.camera.zoom - gameConfig.camera.zoomStep);
   }
 
-  setZoom(zoom: number): void {
+  private setZoom(zoom: number): void {
     this.camera.setZoom(this.clamp(zoom));
   }
 
-  clamp(zoom: number): number {
+  private clamp(zoom: number): number {
     return Math.min(gameConfig.camera.maxZoom, Math.max(gameConfig.camera.minZoom, zoom));
   }
 
-  panBy(dx: number, dy: number): void {
+  public panBy(dx: number, dy: number): void {
     this.camera.scrollX += dx;
     this.camera.scrollY += dy;
   }

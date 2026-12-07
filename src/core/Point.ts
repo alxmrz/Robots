@@ -1,30 +1,30 @@
 export default class Point {
-  x: number;
+  private x: number;
 
-  y: number;
+  private y: number;
 
-  constructor(x: number, y: number) {
+  public constructor(x: number, y: number) {
     this.x = x;
     this.y = y;
   }
 
-  getX(): number {
+  public getX(): number {
     return this.x;
   }
 
-  getY(): number {
+  public getY(): number {
     return this.y;
   }
 
-  setX(x: number): void {
+  public setX(x: number): void {
     this.x = x;
   }
 
-  setY(y: number): void {
+  public setY(y: number): void {
     this.y = y;
   }
 
-  equals(other: unknown): boolean {
+  public equals(other: unknown): boolean {
     if (!(other instanceof Point)) {
       return false;
     }

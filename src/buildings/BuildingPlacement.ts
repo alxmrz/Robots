@@ -11,15 +11,15 @@ export interface PlacementMap {
 export default class BuildingPlacement {
   private map: PlacementMap;
 
-  constructor(map: PlacementMap) {
+  public constructor(map: PlacementMap) {
     this.map = map;
   }
 
-  canPlace(definition: BuildingDefinition, x: number, y: number): boolean {
+  public canPlace(definition: BuildingDefinition, x: number, y: number): boolean {
     return footprintCells(definition, x, y).every((cell) => this.cellAllows(definition, cell));
   }
 
-  cellAllows(definition: BuildingDefinition, cell: Point): boolean {
+  private cellAllows(definition: BuildingDefinition, cell: Point): boolean {
     return definition.requiresDeposit()
       ? this.map.getDepositAt(cell.getX(), cell.getY()) !== null
       : this.map.isFree(cell.getX(), cell.getY());

@@ -20,7 +20,7 @@ export class LogisticsRequest {
 
   private delivered: number;
 
-  constructor(requester: Building, type: ResourceType, amount: number, priority: number) {
+  public constructor(requester: Building, type: ResourceType, amount: number, priority: number) {
     this.requester = requester;
     this.type = type;
     this.amount = Math.max(0, amount);
@@ -29,43 +29,43 @@ export class LogisticsRequest {
     this.delivered = 0;
   }
 
-  getRequester(): Building {
+  public getRequester(): Building {
     return this.requester;
   }
 
-  getResourceType(): ResourceType {
+  public getResourceType(): ResourceType {
     return this.type;
   }
 
-  getAmount(): number {
+  public getAmount(): number {
     return this.amount;
   }
 
-  getPriority(): number {
+  public getPriority(): number {
     return this.priority;
   }
 
-  getReserved(): number {
+  public getReserved(): number {
     return this.reserved;
   }
 
-  getDelivered(): number {
+  public getDelivered(): number {
     return this.delivered;
   }
 
-  getRemaining(): number {
+  public getRemaining(): number {
     return Math.max(0, this.amount - this.delivered - this.reserved);
   }
 
-  reserve(amount: number): void {
+  public reserve(amount: number): void {
     this.reserved += clamp(amount, this.getRemaining());
   }
 
-  release(amount: number): void {
+  public release(amount: number): void {
     this.reserved -= clamp(amount, this.reserved);
   }
 
-  deliver(amount: number): number {
+  public deliver(amount: number): number {
     const accepted = clamp(amount, this.amount - this.delivered);
 
     this.delivered += accepted;
@@ -86,13 +86,13 @@ export default class RequestQueue {
 
   private nextSeq: number;
 
-  constructor() {
+  public constructor() {
     this.entries = [];
     this.tasks = new Map<LogisticsRequest, ConstructionTask>();
     this.nextSeq = 0;
   }
 
-  ensure(
+  public ensure(
     task: ConstructionTask,
     type: ResourceType,
     amount: number,
@@ -109,7 +109,7 @@ export default class RequestQueue {
     this.nextSeq += 1;
   }
 
-  findFor(task: ConstructionTask, type: ResourceType): LogisticsRequest | null {
+  public findFor(task: ConstructionTask, type: ResourceType): LogisticsRequest | null {
     return (
       this.entries
         .map((entry) => entry.request)
@@ -120,47 +120,47 @@ export default class RequestQueue {
     );
   }
 
-  next(): LogisticsRequest | null {
+  public next(): LogisticsRequest | null {
     return this.sortedRequests()[0] ?? null;
   }
 
-  sortedRequests(): LogisticsRequest[] {
+  public sortedRequests(): LogisticsRequest[] {
     return this.entries.slice().sort(compareEntries).map((entry) => entry.request);
   }
 
-  reserve(request: LogisticsRequest, amount: number): void {
+  public reserve(request: LogisticsRequest, amount: number): void {
     request.reserve(amount);
   }
 
-  release(request: LogisticsRequest, amount: number): void {
+  public release(request: LogisticsRequest, amount: number): void {
     request.release(amount);
   }
 
-  deliver(request: LogisticsRequest, amount: number): number {
+  public deliver(request: LogisticsRequest, amount: number): number {
     return request.deliver(amount);
   }
 
-  removeFor(task: ConstructionTask): void {
+  public removeFor(task: ConstructionTask): void {
     const removed = this.entries.filter((entry) => this.tasks.get(entry.request) === task);
 
     this.entries = this.entries.filter((entry) => !removed.includes(entry));
     removed.forEach((entry) => this.tasks.delete(entry.request));
   }
 
-  remove(request: LogisticsRequest): void {
+  public remove(request: LogisticsRequest): void {
     this.entries = this.entries.filter((entry) => entry.request !== request);
     this.tasks.delete(request);
   }
 
-  list(): LogisticsRequest[] {
+  public list(): LogisticsRequest[] {
     return this.sortedRequests();
   }
 
-  size(): number {
+  public size(): number {
     return this.entries.length;
   }
 
-  isEmpty(): boolean {
+  public isEmpty(): boolean {
     return this.entries.length === 0;
   }
 }

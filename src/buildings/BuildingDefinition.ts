@@ -54,19 +54,33 @@ export function createDefinition(params: BuildingDefinitionParams): BuildingDefi
 }
 
 export function definitionFor(type: BuildingType, config: GameConfig): BuildingDefinition {
-  const size = config.buildings.sizes[type]!;
+  const size = config.buildings.sizes[type];
+
+  if (!size) {
+    throw new Error(`нет определения здания ${type}`);
+  }
 
   return createDefinition({
     type,
     width: size.width,
     height: size.height,
-    maxHp: config.buildings.hp[type]!,
-    cost: config.buildings.costs[type]!,
-    buildSeconds: config.buildings.buildSeconds[type]!,
-    consumption: config.energy.consumption[type]!,
-    priority: config.buildings.priorities[type]!,
+    maxHp: requireEntry(config.buildings.hp, type),
+    cost: requireEntry(config.buildings.costs, type),
+    buildSeconds: requireEntry(config.buildings.buildSeconds, type),
+    consumption: config.energy.consumption[type] ?? 0,
+    priority: requireEntry(config.buildings.priorities, type),
     requiresDeposit: config.buildings.requiresDeposit.includes(type),
     isEnergySource: config.buildings.energySources.includes(type),
     passable: config.buildings.passable.includes(type),
   });
+}
+
+function requireEntry<T>(entries: Record<string, T>, key: string): T {
+  const value = entries[key];
+
+  if (value === undefined) {
+    throw new Error(`нет настройки ${key}`);
+  }
+
+  return value;
 }

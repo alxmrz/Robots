@@ -7,6 +7,7 @@ import PathFinder from "@app/pathfinding/PathFinder";
 import WorldMap from "@app/world/WorldMap";
 import Point from "@app/core/Point";
 import Truck from "@app/units/Truck";
+import type { TruckCargo, TruckJob } from "@app/units/Truck";
 import ConstructionTask from "@app/construction/ConstructionTask";
 import MineProduction from "@app/buildings/MineProduction";
 import FactoryProduction from "@app/production/FactoryProduction";
@@ -36,13 +37,23 @@ interface Setup {
 
 function approachFor(map: WorldMap, building: Building): Point | null {
   for (const cell of building.getCells()) {
-    for (const [dx, dy] of NEIGHBOR_OFFSETS) {
-      const x = cell.getX() + dx;
-      const y = cell.getY() + dy;
+    const spot = freeNeighbor(map, cell);
 
-      if (map.isFree(x, y)) {
-        return new Point(x, y);
-      }
+    if (spot) {
+      return spot;
+    }
+  }
+
+  return null;
+}
+
+function freeNeighbor(map: WorldMap, cell: Point): Point | null {
+  for (const [dx, dy] of NEIGHBOR_OFFSETS) {
+    const x = cell.getX() + dx;
+    const y = cell.getY() + dy;
+
+    if (map.isFree(x, y)) {
+      return new Point(x, y);
     }
   }
 
@@ -79,22 +90,27 @@ function makeSetup(stock = 100, amount = 10): Setup {
     getSupplies: () => [],
     findApproach: (building: Building) => approachFor(map, building),
     recordPath: () => undefined,
-    settleDelivery: (truck: Truck) => {
-      const job = truck.getJob();
-      const cargo = truck.getCargo();
-
-      if (!job?.request || !cargo) {
-        return false;
-      }
-
-      task.deliver(cargo.type, cargo.amount);
-      setup.requests.deliver(job.request, cargo.amount);
-      setup.deliveries += 1;
-
-      return true;
-    },
+    settleDelivery: (truck: Truck) => settleDelivery(truck),
   };
   setup.dispatcher = new Dispatcher(requests, network);
+
+  function settleDelivery(truck: Truck): boolean {
+    const cargo = truck.getCargo();
+
+    return cargo ? completeDelivery(truck.getJob(), cargo) : false;
+  }
+
+  function completeDelivery(job: TruckJob | null, cargo: TruckCargo): boolean {
+    if (!job?.request) {
+      return false;
+    }
+
+    task.deliver(cargo.type, cargo.amount);
+    setup.requests.deliver(job.request, cargo.amount);
+    setup.deliveries += 1;
+
+    return true;
+  }
 
   return setup;
 }

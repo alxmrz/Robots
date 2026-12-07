@@ -70,7 +70,7 @@ export default class Dispatcher {
 
   private handlers: Record<TruckState, StateHandler>;
 
-  constructor(requests: RequestQueue, warehouses: WarehouseNetwork) {
+  public constructor(requests: RequestQueue, warehouses: WarehouseNetwork) {
     this.requests = requests;
     this.warehouses = warehouses;
     this.reserved = new Map<Building, ReservedByType>();
@@ -84,36 +84,36 @@ export default class Dispatcher {
     };
   }
 
-  update(world: LogisticsWorld, trucks: Truck[]): void {
+  public update(world: LogisticsWorld, trucks: Truck[]): void {
     trucks.forEach((truck) => this.advance(truck, world));
     trucks.filter((truck) => this.isFree(truck)).forEach((truck) => this.assign(truck, world));
   }
 
-  advance(truck: Truck, world: LogisticsWorld): void {
+  public advance(truck: Truck, world: LogisticsWorld): void {
     this.handlers[truck.getState()](truck, world);
   }
 
-  isFree(truck: Truck): boolean {
+  private isFree(truck: Truck): boolean {
     return truck.getState() === "idle" && truck.getJob() === null;
   }
 
-  assign(truck: Truck, world: LogisticsWorld): boolean {
+  private assign(truck: Truck, world: LogisticsWorld): boolean {
     return this.assignDemand(truck, world) || this.assignSupply(truck, world);
   }
 
-  assignDemand(truck: Truck, world: LogisticsWorld): boolean {
+  private assignDemand(truck: Truck, world: LogisticsWorld): boolean {
     const plan = this.nextDemand(world, truck.getCapacity());
 
     return plan ? this.startDemand(truck, plan, world) : false;
   }
 
-  assignSupply(truck: Truck, world: LogisticsWorld): boolean {
+  private assignSupply(truck: Truck, world: LogisticsWorld): boolean {
     const plan = this.nextSupply(world, truck.getCapacity());
 
     return plan ? this.startSupply(truck, plan, world) : false;
   }
 
-  nextDemand(world: LogisticsWorld, capacity: number): DemandPlan | null {
+  private nextDemand(world: LogisticsWorld, capacity: number): DemandPlan | null {
     for (const request of this.requests.sortedRequests()) {
       const plan = this.planDemand(request, world, capacity);
 
@@ -125,7 +125,7 @@ export default class Dispatcher {
     return null;
   }
 
-  planDemand(
+  private planDemand(
     request: LogisticsRequest,
     world: LogisticsWorld,
     capacity: number
@@ -136,7 +136,7 @@ export default class Dispatcher {
     return source ? this.demandFrom(request, source, capacity) : null;
   }
 
-  demandFrom(
+  private demandFrom(
     request: LogisticsRequest,
     source: SourceCandidate,
     capacity: number
@@ -150,7 +150,7 @@ export default class Dispatcher {
     return amount > 0 ? { request, source, amount } : null;
   }
 
-  nearestSource(world: LogisticsWorld, requester: Building, type: ResourceType): SourceCandidate | null {
+  private nearestSource(world: LogisticsWorld, requester: Building, type: ResourceType): SourceCandidate | null {
     return this.nearest(
       world,
       this.warehouseSources().filter((source) => this.available(source, type) > 0),
@@ -158,13 +158,13 @@ export default class Dispatcher {
     );
   }
 
-  warehouseSources(): SourceCandidate[] {
+  private warehouseSources(): SourceCandidate[] {
     return this.warehouses
       .getWarehouseEntries()
       .map(([building, store]) => ({ building, store }));
   }
 
-  nextSupply(world: LogisticsWorld, capacity: number): SupplyPlan | null {
+  private nextSupply(world: LogisticsWorld, capacity: number): SupplyPlan | null {
     for (const source of world.getSupplies()) {
       const plan = this.planSupply(source, world, capacity);
 
@@ -176,7 +176,7 @@ export default class Dispatcher {
     return null;
   }
 
-  planSupply(
+  private planSupply(
     supply: SupplySource,
     world: LogisticsWorld,
     capacity: number
@@ -194,7 +194,7 @@ export default class Dispatcher {
     return null;
   }
 
-  planSupplyType(
+  private planSupplyType(
     source: SourceCandidate,
     type: ResourceType,
     world: LogisticsWorld,
@@ -205,7 +205,7 @@ export default class Dispatcher {
     return available > 0 ? this.supplyFrom(source, type, available, capacity, world) : null;
   }
 
-  supplyFrom(
+  private supplyFrom(
     source: SourceCandidate,
     type: ResourceType,
     available: number,
@@ -219,13 +219,13 @@ export default class Dispatcher {
     return target ? { request, source, target, type, amount } : null;
   }
 
-  pendingRequest(type: ResourceType): LogisticsRequest | null {
+  private pendingRequest(type: ResourceType): LogisticsRequest | null {
     return this.requests
       .sortedRequests()
       .find((request) => request.getResourceType() === type && request.getRemaining() > 0) ?? null;
   }
 
-  receiverFor(world: LogisticsWorld, source: SourceCandidate, amount: number): Building | null {
+  private receiverFor(world: LogisticsWorld, source: SourceCandidate, amount: number): Building | null {
     const candidates = this.warehouseSources().filter((candidate) =>
       candidate.store.canAdd(amount)
     );
@@ -233,7 +233,7 @@ export default class Dispatcher {
     return this.bestReceiver(world, source.building, candidates);
   }
 
-  bestReceiver(
+  private bestReceiver(
     world: LogisticsWorld,
     source: Building,
     candidates: SourceCandidate[]
@@ -250,14 +250,14 @@ export default class Dispatcher {
     );
   }
 
-  compareReceivers(
+  private compareReceivers(
     first: { free: number; cost: number },
     second: { free: number; cost: number }
   ): number {
     return first.free !== second.free ? second.free - first.free : first.cost - second.cost;
   }
 
-  nearest(
+  private nearest(
     world: LogisticsWorld,
     sources: SourceCandidate[],
     target: Building
@@ -269,22 +269,22 @@ export default class Dispatcher {
     );
   }
 
-  travelCost(world: LogisticsWorld, from: Building, to: Building): number {
+  private travelCost(world: LogisticsWorld, from: Building, to: Building): number {
     const start = world.findApproach(from);
     const goal = world.findApproach(to);
 
     return start && goal ? this.pathCost(world, start, goal) : Number.POSITIVE_INFINITY;
   }
 
-  pathCost(world: LogisticsWorld, start: Point, goal: Point): number {
+  private pathCost(world: LogisticsWorld, start: Point, goal: Point): number {
     return world.getPathFinder().findPath(start, goal)?.cost ?? Number.POSITIVE_INFINITY;
   }
 
-  available(source: SourceCandidate, type: ResourceType): number {
+  private available(source: SourceCandidate, type: ResourceType): number {
     return Math.max(0, source.store.getAmount(type) - this.reservedAmount(source.building, type));
   }
 
-  startDemand(truck: Truck, plan: DemandPlan, world: LogisticsWorld): boolean {
+  private startDemand(truck: Truck, plan: DemandPlan, world: LogisticsWorld): boolean {
     return this.startRoute(
       truck,
       {
@@ -299,7 +299,7 @@ export default class Dispatcher {
     );
   }
 
-  startSupply(truck: Truck, plan: SupplyPlan, world: LogisticsWorld): boolean {
+  private startSupply(truck: Truck, plan: SupplyPlan, world: LogisticsWorld): boolean {
     return this.startRoute(
       truck,
       {
@@ -314,7 +314,7 @@ export default class Dispatcher {
     );
   }
 
-  startRoute(
+  private startRoute(
     truck: Truck,
     job: TruckJob,
     source: SourceCandidate,
@@ -335,17 +335,17 @@ export default class Dispatcher {
     return true;
   }
 
-  pathTo(world: LogisticsWorld, from: Point, building: Building): Point[] | null {
+  private pathTo(world: LogisticsWorld, from: Point, building: Building): Point[] | null {
     const approach = world.findApproach(building);
 
     return approach ? this.findPath(world, from, approach) : null;
   }
 
-  findPath(world: LogisticsWorld, from: Point, to: Point): Point[] | null {
+  private findPath(world: LogisticsWorld, from: Point, to: Point): Point[] | null {
     return world.getPathFinder().findPath(from, to)?.path ?? null;
   }
 
-  reserve(
+  private reserve(
     request: LogisticsRequest | null,
     source: Building,
     type: ResourceType,
@@ -358,50 +358,55 @@ export default class Dispatcher {
     }
   }
 
-  reserveSource(source: Building, type: ResourceType, amount: number): void {
+  private reserveSource(source: Building, type: ResourceType, amount: number): void {
     this.setReserved(source, type, this.reservedAmount(source, type) + amount);
   }
 
-  releaseSource(source: Building, type: ResourceType, amount: number): void {
+  private releaseSource(source: Building, type: ResourceType, amount: number): void {
     this.setReserved(source, type, Math.max(0, this.reservedAmount(source, type) - amount));
   }
 
-  setReserved(source: Building, type: ResourceType, amount: number): void {
+  private setReserved(source: Building, type: ResourceType, amount: number): void {
     const byType = this.reserved.get(source) ?? new Map<ResourceType, number>();
 
     byType.set(type, amount);
     this.reserved.set(source, byType);
   }
 
-  reservedAmount(source: Building, type: ResourceType): number {
+  private reservedAmount(source: Building, type: ResourceType): number {
     return this.reserved.get(source)?.get(type) ?? 0;
   }
 
-  arriveAtPickup(truck: Truck): void {
+  private arriveAtPickup(truck: Truck): void {
     if (truck.hasArrived()) {
       truck.arriveAtPickup();
     }
   }
 
-  arriveAtDelivery(truck: Truck): void {
+  private arriveAtDelivery(truck: Truck): void {
     if (truck.hasArrived()) {
       truck.arriveAtDelivery();
     }
   }
 
-  finishPickup(truck: Truck, world: LogisticsWorld): void {
+  private finishPickup(truck: Truck, world: LogisticsWorld): void {
     if (!truck.isLoadingDone()) {
       return;
     }
 
-    const job = truck.getJob()!;
+    const job = truck.getJob();
+
+    if (!job) {
+      return;
+    }
+
     const taken = this.takeFromSource(job);
 
     this.loadCargo(truck, job, taken);
     this.routeToTarget(truck, job, world);
   }
 
-  takeFromSource(job: TruckJob): number {
+  private takeFromSource(job: TruckJob): number {
     const store = this.sourceStore(job.source);
     const taken = Math.min(store.getAmount(job.type), job.amount);
 
@@ -410,11 +415,17 @@ export default class Dispatcher {
     return taken;
   }
 
-  sourceStore(source: Building): ResourceStore {
-    return this.sources.get(source)!;
+  private sourceStore(source: Building): ResourceStore {
+    const store = this.sources.get(source);
+
+    if (!store) {
+      throw new Error("нет запаса источника");
+    }
+
+    return store;
   }
 
-  loadCargo(truck: Truck, job: TruckJob, taken: number): void {
+  private loadCargo(truck: Truck, job: TruckJob, taken: number): void {
     this.releaseSource(job.source, job.type, job.amount);
 
     if (job.request) {
@@ -424,7 +435,7 @@ export default class Dispatcher {
     truck.takeCargo(job.type, taken);
   }
 
-  routeToTarget(truck: Truck, job: TruckJob, world: LogisticsWorld): void {
+  private routeToTarget(truck: Truck, job: TruckJob, world: LogisticsWorld): void {
     const path = this.pathTo(world, truck.getPosition(), job.target);
 
     if (!path) {
@@ -436,25 +447,28 @@ export default class Dispatcher {
     truck.setDeliveryPath(path);
   }
 
-  abort(truck: Truck, job: TruckJob, world: LogisticsWorld): void {
-    const cargo = truck.getCargo()!;
+  public abort(truck: Truck, job: TruckJob, _world: LogisticsWorld): void {
+    const cargo = truck.getCargo();
 
-    this.returnCargo(job, cargo);
-    this.releaseRequest(job, cargo);
+    if (cargo) {
+      this.returnCargo(job, cargo);
+      this.releaseRequest(job, cargo);
+    }
+
     truck.clearJob();
   }
 
-  returnCargo(job: TruckJob, cargo: TruckCargo): void {
+  private returnCargo(job: TruckJob, cargo: TruckCargo): void {
     this.sourceStore(job.source).add(cargo.type, cargo.amount);
   }
 
-  releaseRequest(job: TruckJob, cargo: TruckCargo): void {
+  private releaseRequest(job: TruckJob, cargo: TruckCargo): void {
     if (job.request) {
       this.requests.release(job.request, cargo.amount);
     }
   }
 
-  finishDelivery(truck: Truck, world: LogisticsWorld): void {
+  private finishDelivery(truck: Truck, world: LogisticsWorld): void {
     if (!truck.isUnloadingDone() || !world.settleDelivery(truck)) {
       return;
     }

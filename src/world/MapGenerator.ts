@@ -17,31 +17,31 @@ export interface IntSource {
 }
 
 export default class MapGenerator {
-  map: MapLike;
+  private map: MapLike;
 
-  random: IntSource;
+  private random: IntSource;
 
-  radius: number;
+  private radius: number;
 
-  constructor(map: MapLike, random: IntSource) {
+  public constructor(map: MapLike, random: IntSource) {
     this.map = map;
     this.random = random;
     this.radius = gameConfig.world.depositShapeRadius;
   }
 
-  generate(): MapLike {
+  public generate(): MapLike {
     gameConfig.economy.minableResources.forEach((resource) => this.placeDeposits(resource));
 
     return this.map;
   }
 
-  placeDeposits(resourceType: ResourceType): void {
+  private placeDeposits(resourceType: ResourceType): void {
     for (let index = 0; index < gameConfig.world.depositsPerResource; index += 1) {
       this.placeDeposit(resourceType);
     }
   }
 
-  placeDeposit(resourceType: ResourceType): void {
+  private placeDeposit(resourceType: ResourceType): void {
     const cells = this.findPlacement();
     if (!cells) {
       return;
@@ -50,7 +50,7 @@ export default class MapGenerator {
     this.createDeposit(resourceType, cells);
   }
 
-  findPlacement(): Point[] | null {
+  private findPlacement(): Point[] | null {
     const randomCells = this.tryRandomPlacements();
     if (randomCells) {
       return randomCells;
@@ -59,7 +59,7 @@ export default class MapGenerator {
     return this.findDeterministicPlacement();
   }
 
-  tryRandomPlacements(): Point[] | null {
+  private tryRandomPlacements(): Point[] | null {
     for (let attempt = 0; attempt < gameConfig.world.depositPlacementAttempts; attempt += 1) {
       const cells = this.buildDiamond(
         this.random.nextInt(this.radius, this.map.getWidthTiles() - 1 - this.radius),
@@ -74,7 +74,7 @@ export default class MapGenerator {
     return null;
   }
 
-  findDeterministicPlacement(): Point[] | null {
+  private findDeterministicPlacement(): Point[] | null {
     for (let y = this.radius; y < this.map.getHeightTiles() - this.radius; y += 1) {
       const cells = this.findPlacementInRow(y);
       if (cells) {
@@ -85,7 +85,7 @@ export default class MapGenerator {
     return null;
   }
 
-  findPlacementInRow(y: number): Point[] | null {
+  private findPlacementInRow(y: number): Point[] | null {
     for (let x = this.radius; x < this.map.getWidthTiles() - this.radius; x += 1) {
       const cells = this.buildDiamond(x, y);
       if (this.isPlacementFree(cells)) {
@@ -96,7 +96,7 @@ export default class MapGenerator {
     return null;
   }
 
-  buildDiamond(centerX: number, centerY: number): Point[] {
+  private buildDiamond(centerX: number, centerY: number): Point[] {
     const cells = [new Point(centerX, centerY)];
 
     for (let offset = 1; offset <= this.radius; offset += 1) {
@@ -109,11 +109,11 @@ export default class MapGenerator {
     return cells;
   }
 
-  isPlacementFree(cells: Point[]): boolean {
+  private isPlacementFree(cells: Point[]): boolean {
     return cells.every((cell) => this.isCellFree(cell));
   }
 
-  isCellFree(cell: Point): boolean {
+  private isCellFree(cell: Point): boolean {
     if (!this.map.isInBounds(cell.getX(), cell.getY())) {
       return false;
     }
@@ -125,7 +125,7 @@ export default class MapGenerator {
     return !this.map.isStartZone(cell.getX(), cell.getY());
   }
 
-  createDeposit(resourceType: ResourceType, cells: Point[]): Deposit {
+  private createDeposit(resourceType: ResourceType, cells: Point[]): Deposit {
     const deposit = new Deposit(resourceType, gameConfig.world.depositAmount, cells);
     this.map.addDeposit(deposit);
 

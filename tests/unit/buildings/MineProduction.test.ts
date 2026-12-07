@@ -1,5 +1,5 @@
 import MineProduction from "@app/buildings/MineProduction";
-import ResourceStore from "@app/economy/ResourceStore";
+import type ResourceStore from "@app/economy/ResourceStore";
 import WorldMap from "@app/world/WorldMap";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";

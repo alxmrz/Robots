@@ -26,7 +26,7 @@ export default class Building {
 
   private state: BuildingState;
 
-  constructor(
+  public constructor(
     definition: BuildingDefinition,
     x: number,
     y: number,
@@ -39,47 +39,47 @@ export default class Building {
     this.state = state;
   }
 
-  getType(): BuildingType {
+  public getType(): BuildingType {
     return this.definition.getType();
   }
 
-  getDefinition(): BuildingDefinition {
+  public getDefinition(): BuildingDefinition {
     return this.definition;
   }
 
-  getState(): BuildingState {
+  public getState(): BuildingState {
     return this.state;
   }
 
-  setState(state: BuildingState): void {
+  public setState(state: BuildingState): void {
     this.state = state;
   }
 
-  getHp(): number {
+  public getHp(): number {
     return this.hp;
   }
 
-  getMaxHp(): number {
+  public getMaxHp(): number {
     return this.definition.getMaxHp();
   }
 
-  getX(): number {
+  public getX(): number {
     return this.x;
   }
 
-  getY(): number {
+  public getY(): number {
     return this.y;
   }
 
-  getWidth(): number {
+  public getWidth(): number {
     return this.definition.getWidth();
   }
 
-  getHeight(): number {
+  public getHeight(): number {
     return this.definition.getHeight();
   }
 
-  getCells(): Point[] {
+  public getCells(): Point[] {
     const cells: Point[] = [];
 
     for (let dy = 0; dy < this.getHeight(); dy += 1) {
@@ -91,7 +91,7 @@ export default class Building {
     return cells;
   }
 
-  damage(amount: number): number {
+  public damage(amount: number): number {
     if (amount <= 0) {
       return 0;
     }
@@ -103,7 +103,7 @@ export default class Building {
     return actual;
   }
 
-  repair(amount: number): number {
+  public repair(amount: number): number {
     if (amount <= 0) {
       return 0;
     }
@@ -111,22 +111,22 @@ export default class Building {
     return this.restore(amount);
   }
 
-  restore(amount: number): number {
+  private restore(amount: number): number {
     const before = this.hp;
     this.hp = Math.min(this.getMaxHp(), this.hp + amount);
 
     return this.hp - before;
   }
 
-  updateDestroyedState(): void {
+  private updateDestroyedState(): void {
     this.state = this.destroyedState();
   }
 
-  destroyedState(): BuildingState {
+  private destroyedState(): BuildingState {
     return this.hp === 0 ? "destroyed" : this.state;
   }
 
-  getInfo(): BuildingInfo {
+  public getInfo(): BuildingInfo {
     return {
       type: this.getType(),
       state: this.state,

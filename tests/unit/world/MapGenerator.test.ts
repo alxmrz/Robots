@@ -1,7 +1,8 @@
 import WorldMap from "@app/world/WorldMap";
 import MapGenerator from "@app/world/MapGenerator";
 import Random from "@app/core/Random";
-import Deposit from "@app/world/Deposit";
+import Point from "@app/core/Point";
+import type Deposit from "@app/world/Deposit";
 import gameConfig from "@app/config/gameConfig";
 import type { IntSource, MapLike } from "@app/world/MapGenerator";
 
@@ -112,21 +113,34 @@ test("клетки вне месторождений свободны", function
   const occupiedCount = map
     .getDeposits()
     .reduce((sum, deposit) => sum + deposit.getCells().length, 0);
-  let freeFound = false;
+  const freeCell = findFreeCell(map);
 
-  for (let y = 0; y < map.getHeightTiles() && !freeFound; y += 1) {
-    for (let x = 0; x < map.getWidthTiles(); x += 1) {
-      if (map.getDepositAt(x, y) === null) {
-        expect(map.isFree(x, y)).toBe(true);
-        freeFound = true;
-        break;
-      }
+  expect(freeCell).not.toBeNull();
+  expect(map.isFree(freeCell!.getX(), freeCell!.getY())).toBe(true);
+  expect(occupiedCount).toBeGreaterThan(0);
+});
+
+function findFreeCell(map: WorldMap): Point | null {
+  for (let y = 0; y < map.getHeightTiles(); y += 1) {
+    const cell = findFreeCellInRow(map, y);
+
+    if (cell) {
+      return cell;
     }
   }
 
-  expect(freeFound).toBe(true);
-  expect(occupiedCount).toBeGreaterThan(0);
-});
+  return null;
+}
+
+function findFreeCellInRow(map: WorldMap, y: number): Point | null {
+  for (let x = 0; x < map.getWidthTiles(); x += 1) {
+    if (map.getDepositAt(x, y) === null) {
+      return new Point(x, y);
+    }
+  }
+
+  return null;
+}
 
 test("один seed — одна карта", function () {
   const first = generate(12345);
@@ -179,12 +193,16 @@ interface TinyMap extends MapLike {
   getDeposits(): Deposit[];
 }
 
+function axisInBounds(value: number, limit: number): boolean {
+  return value >= 0 && value < limit;
+}
+
 function createTinyMap(): TinyMap {
   return {
     deposits: [],
     getWidthTiles: () => 2,
     getHeightTiles: () => 3,
-    isInBounds: (x: number, y: number) => x >= 0 && x < 2 && y >= 0 && y < 3,
+    isInBounds: (x: number, y: number) => axisInBounds(x, 2) && axisInBounds(y, 3),
     isFree: () => true,
     isStartZone: () => false,
     addDeposit: function (deposit: Deposit) {

@@ -277,7 +277,7 @@
 - `src/scene/` — `Level.ts` (оркестратор сцены, составной выбор, тик `GameWorld`),
   `SceneRenderer.ts` (сетка, месторождения, здания, юниты, отладочный слой пути),
   `CameraController.ts` (bounds, зум и центрирование на штабе при старте), `depositVisual.ts`.
-- `src/components/` — Vue-обёртка (`App.vue` → `layouts/Main.vue` → `Game.vue`) с
+- `src/components/` — Vue-обёртка (`App.vue` → `layouts/MainLayout.vue` → `GameView.vue`) с
   карточкой объекта (месторождение, здание или юнит) и индикатором паузы/скорости.
 - Тесты — Jest (`tests/unit`, `tests/integration`), только `.test.ts`, покрытие 100 %
   (порог в `package.json`); типы проверяет `npm run typecheck` (`vue-tsc`).

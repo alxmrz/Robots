@@ -2,7 +2,7 @@ import RoadPlanner from "@app/construction/RoadPlanner";
 import ConstructionQueue from "@app/construction/ConstructionQueue";
 import WorldMap from "@app/world/WorldMap";
 import Point from "@app/core/Point";
-import Building from "@app/buildings/Building";
+import type Building from "@app/buildings/Building";
 import BuildingRegistry from "@app/buildings/BuildingRegistry";
 import { makeBuilding } from "../../helpers/buildings";
 

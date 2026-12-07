@@ -31,13 +31,13 @@ const NEIGHBOR_OFFSETS: [number, number][] = [
 ];
 
 export default class PathFinder {
-  map: PathMap;
+  private map: PathMap;
 
-  constructor(map: PathMap) {
+  public constructor(map: PathMap) {
     this.map = map;
   }
 
-  findPath(from: Point, to: Point): PathResult | null {
+  public findPath(from: Point, to: Point): PathResult | null {
     if (!this.areWalkable(from, to)) {
       return null;
     }
@@ -45,7 +45,7 @@ export default class PathFinder {
     return this.search(from, to);
   }
 
-  search(from: Point, to: Point): PathResult | null {
+  private search(from: Point, to: Point): PathResult | null {
     if (from.equals(to)) {
       return { path: [from], cost: 0 };
     }
@@ -57,11 +57,11 @@ export default class PathFinder {
     return this.buildResult(state.found, state);
   }
 
-  areWalkable(from: Point, to: Point): boolean {
+  private areWalkable(from: Point, to: Point): boolean {
     return this.isWalkable(from) && this.isWalkable(to);
   }
 
-  createState(from: Point, to: Point): SearchState {
+  private createState(from: Point, to: Point): SearchState {
     const state: SearchState = {
       queue: new PriorityQueue<Point>(),
       parents: new Map<string, Point>(),
@@ -77,25 +77,29 @@ export default class PathFinder {
     return state;
   }
 
-  processQueue(state: SearchState): void {
+  private processQueue(state: SearchState): void {
     while (this.hasWork(state)) {
       this.step(state);
     }
   }
 
-  hasWork(state: SearchState): boolean {
+  private hasWork(state: SearchState): boolean {
     return !state.queue.isEmpty() && !state.found;
   }
 
-  step(state: SearchState): void {
-    const current = state.queue.shift()!;
+  private step(state: SearchState): void {
+    const current = state.queue.shift();
+
+    if (!current) {
+      return;
+    }
 
     this.markClosed(state, current);
     state.found = this.foundGoal(current, state.goal);
     this.expandIfSearching(current, state);
   }
 
-  expandIfSearching(current: Point, state: SearchState): void {
+  private expandIfSearching(current: Point, state: SearchState): void {
     if (state.found) {
       return;
     }
@@ -103,7 +107,7 @@ export default class PathFinder {
     this.expand(current, state);
   }
 
-  foundGoal(current: Point, goal: Point): Point | null {
+  private foundGoal(current: Point, goal: Point): Point | null {
     if (current.equals(goal)) {
       return current;
     }
@@ -111,17 +115,17 @@ export default class PathFinder {
     return null;
   }
 
-  markClosed(state: SearchState, point: Point): void {
+  private markClosed(state: SearchState, point: Point): void {
     state.closed.add(this.key(point));
   }
 
-  expand(current: Point, state: SearchState): void {
+  private expand(current: Point, state: SearchState): void {
     this.neighbors(current).forEach((neighbor) => {
       this.visit(current, neighbor, state);
     });
   }
 
-  visit(current: Point, neighbor: Point, state: SearchState): void {
+  private visit(current: Point, neighbor: Point, state: SearchState): void {
     const cost = this.costFrom(current, neighbor, state);
 
     if (!this.isRevisitable(this.key(neighbor), cost, state)) {
@@ -131,7 +135,7 @@ export default class PathFinder {
     this.relax(neighbor, current, cost, state);
   }
 
-  relax(neighbor: Point, current: Point, cost: number, state: SearchState): void {
+  private relax(neighbor: Point, current: Point, cost: number, state: SearchState): void {
     const neighborKey = this.key(neighbor);
 
     state.costs.set(neighborKey, cost);
@@ -139,19 +143,23 @@ export default class PathFinder {
     state.queue.add(neighbor, cost + this.heuristic(neighbor, state.goal));
   }
 
-  costFrom(current: Point, neighbor: Point, state: SearchState): number {
-    return state.costs.get(this.key(current))! + this.stepCost(neighbor);
+  private costFrom(current: Point, neighbor: Point, state: SearchState): number {
+    return this.costOf(this.key(current), state) + this.stepCost(neighbor);
   }
 
-  isRevisitable(key: string, cost: number, state: SearchState): boolean {
+  private costOf(key: string, state: SearchState): number {
+    return state.costs.get(key) ?? 0;
+  }
+
+  private isRevisitable(key: string, cost: number, state: SearchState): boolean {
     return !state.closed.has(key) && this.isCheaper(key, cost, state);
   }
 
-  isCheaper(key: string, cost: number, state: SearchState): boolean {
-    return !state.costs.has(key) || cost < state.costs.get(key)!;
+  private isCheaper(key: string, cost: number, state: SearchState): boolean {
+    return !state.costs.has(key) || cost < this.costOf(key, state);
   }
 
-  isWalkable(point: Point): boolean {
+  private isWalkable(point: Point): boolean {
     if (!this.map.isInBounds(point.getX(), point.getY())) {
       return false;
     }
@@ -159,31 +167,33 @@ export default class PathFinder {
     return this.map.isPassable(point.getX(), point.getY());
   }
 
-  neighbors(point: Point): Point[] {
+  private neighbors(point: Point): Point[] {
     return NEIGHBOR_OFFSETS.map(([dx, dy]) => this.neighborPoint(point, dx, dy)).filter(
       (neighbor) => this.isWalkable(neighbor)
     );
   }
 
-  neighborPoint(point: Point, dx: number, dy: number): Point {
+  private neighborPoint(point: Point, dx: number, dy: number): Point {
     return new Point(point.getX() + dx, point.getY() + dy);
   }
 
-  stepCost(point: Point): number {
-    return this.map.getTile(point.getX(), point.getY())!.getCost();
+  private stepCost(point: Point): number {
+    const tile = this.map.getTile(point.getX(), point.getY());
+
+    return tile ? tile.getCost() : gameConfig.world.defaultTileCost;
   }
 
-  heuristic(point: Point, goal: Point): number {
+  private heuristic(point: Point, goal: Point): number {
     const distance = Math.abs(point.getX() - goal.getX()) + Math.abs(point.getY() - goal.getY());
 
     return distance * gameConfig.world.roadTileCost;
   }
 
-  key(point: Point): string {
+  private key(point: Point): string {
     return `${point.getX()},${point.getY()}`;
   }
 
-  buildResult(found: Point | null, state: SearchState): PathResult | null {
+  private buildResult(found: Point | null, state: SearchState): PathResult | null {
     if (!found) {
       return null;
     }
@@ -191,19 +201,27 @@ export default class PathFinder {
     return this.reconstruct(state.parents, state.costs, found);
   }
 
-  reconstruct(
+  private reconstruct(
     parents: Map<string, Point>,
     costs: Map<string, number>,
     current: Point
   ): PathResult {
-    const path = [current];
-    let node = current;
+    const path = this.collectPath(parents, current);
 
-    while (parents.has(this.key(node))) {
-      node = parents.get(this.key(node))!;
-      path.unshift(node);
+    return { path, cost: costs.get(this.key(current)) ?? 0 };
+  }
+
+  private collectPath(parents: Map<string, Point>, from: Point): Point[] {
+    const path = [from];
+    let node = from;
+    let parent = parents.get(this.key(node));
+
+    while (parent) {
+      path.unshift(parent);
+      node = parent;
+      parent = parents.get(this.key(node));
     }
 
-    return { path, cost: costs.get(this.key(current))! };
+    return path;
   }
 }

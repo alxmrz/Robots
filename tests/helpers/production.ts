@@ -24,31 +24,16 @@ export function makeStubWorld(options: {
   limitReached?: boolean;
   exitCell?: Point | null;
 } = {}): StubWorld {
-  const stock = new ResourceStore(1000);
-
-  Object.entries(options.stock ?? {}).forEach(([type, amount]) =>
-    stock.add(type as ResourceType, amount as number)
-  );
-
+  const stock = seedStock(options.stock);
   const stub: StubWorld = {
     stock,
     spawned: [],
     limitReached: options.limitReached ?? false,
-    exitCell: options.exitCell === undefined ? new Point(5, 5) : options.exitCell,
+    exitCell: resolveExitCell(options.exitCell),
     takeCalls: [],
     hasInputs: (inputs: ResourceStoreSnapshot) => hasAmounts(stock, inputs),
-    takeInputs: (_building: Building, inputs: ResourceStoreSnapshot) => {
-      if (!hasAmounts(stock, inputs)) {
-        return false;
-      }
-
-      stub.takeCalls.push({ ...inputs });
-      Object.entries(inputs).forEach(([type, amount]) =>
-        stock.remove(type as ResourceType, amount as number)
-      );
-
-      return true;
-    },
+    takeInputs: (_building: Building, inputs: ResourceStoreSnapshot) =>
+      takeInputs(stub, inputs),
     canSpawnUnit: () => !stub.limitReached,
     spawnCellFor: () => stub.exitCell,
     spawnUnit: (type: UnitType, cell: Point) => {
@@ -57,6 +42,33 @@ export function makeStubWorld(options: {
   };
 
   return stub;
+}
+
+function seedStock(stock: Partial<Record<ResourceType, number>> | undefined): ResourceStore {
+  const store = new ResourceStore(1000);
+
+  Object.entries(stock ?? {}).forEach(([type, amount]) =>
+    store.add(type as ResourceType, amount as number)
+  );
+
+  return store;
+}
+
+function resolveExitCell(exitCell: Point | null | undefined): Point | null {
+  return exitCell === undefined ? new Point(5, 5) : exitCell;
+}
+
+function takeInputs(stub: StubWorld, inputs: ResourceStoreSnapshot): boolean {
+  if (!hasAmounts(stub.stock, inputs)) {
+    return false;
+  }
+
+  stub.takeCalls.push({ ...inputs });
+  Object.entries(inputs).forEach(([type, amount]) =>
+    stub.stock.remove(type as ResourceType, amount as number)
+  );
+
+  return true;
 }
 
 function hasAmounts(store: ResourceStore, inputs: ResourceStoreSnapshot): boolean {

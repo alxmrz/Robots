@@ -13,7 +13,7 @@ import type Building from "@app/buildings/Building";
 export default class ConverterProduction extends Producer {
   private catalog: OrderCatalog;
 
-  constructor(
+  public constructor(
     building: Building,
     world: ProductionWorld,
     catalog: OrderCatalog = new OrderCatalog(),

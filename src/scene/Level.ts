@@ -54,27 +54,27 @@ export interface Direction {
 }
 
 export default class Level extends Phaser.Scene {
-  clock: GameClock;
+  public clock: GameClock;
 
-  map: WorldMap | null;
+  private map: WorldMap | null;
 
-  world: GameWorld | null;
+  public world: GameWorld | null;
 
-  sceneRenderer: SceneRenderer | null;
+  public sceneRenderer: SceneRenderer | null;
 
-  cameraController: CameraController | null;
+  private cameraController: CameraController | null;
 
-  cursors: Phaser.Types.Input.Keyboard.CursorKeys | null;
+  public cursors: Phaser.Types.Input.Keyboard.CursorKeys | null;
 
-  selection: SelectedObject | null;
+  public selection: SelectedObject | null;
 
-  selectionChangeHandler: SelectionChangeHandler | null;
+  private selectionChangeHandler: SelectionChangeHandler | null;
 
-  storeChangeHandler: StoreChangeHandler | null;
+  private storeChangeHandler: StoreChangeHandler | null;
 
-  simulationChangeHandler: SimulationChangeHandler | null;
+  private simulationChangeHandler: SimulationChangeHandler | null;
 
-  constructor() {
+  public constructor() {
     super();
     this.clock = new GameClock();
     this.map = null;
@@ -88,14 +88,14 @@ export default class Level extends Phaser.Scene {
     this.simulationChangeHandler = null;
   }
 
-  create(): void {
+  public create(): void {
     this.createWorld();
     this.createCamera();
     this.bindInput();
     this.notifyStore();
   }
 
-  createWorld(): void {
+  private createWorld(): void {
     const generated = new MapGenerator(
       new WorldMap(),
       new Random(gameConfig.world.seed)
@@ -107,7 +107,7 @@ export default class Level extends Phaser.Scene {
     this.sceneRenderer.render(this.world);
   }
 
-  createCamera(): void {
+  private createCamera(): void {
     const map = this.requireMap();
 
     this.cameraController = new CameraController(this.cameras.main);
@@ -136,7 +136,7 @@ export default class Level extends Phaser.Scene {
     );
   }
 
-  bindInput(): void {
+  private bindInput(): void {
     const keyboard = this.requireKeyboard();
 
     this.cursors = keyboard.createCursorKeys();
@@ -146,7 +146,7 @@ export default class Level extends Phaser.Scene {
     this.events.once("shutdown", this.handleShutdown, this);
   }
 
-  override update(time: number, delta: number): void {
+  public override update(time: number, delta: number): void {
     if (!this.isReady()) {
       return;
     }
@@ -155,11 +155,11 @@ export default class Level extends Phaser.Scene {
     this.panCamera(delta);
   }
 
-  isReady(): boolean {
+  private isReady(): boolean {
     return this.cameraController !== null;
   }
 
-  tickWorld(delta: number): void {
+  private tickWorld(delta: number): void {
     const elapsed = this.clock.tick(delta);
     if (elapsed <= 0) {
       return;
@@ -168,7 +168,7 @@ export default class Level extends Phaser.Scene {
     this.advanceWorld(elapsed);
   }
 
-  advanceWorld(elapsed: number): void {
+  public advanceWorld(elapsed: number): void {
     if (!this.world) {
       return;
     }
@@ -178,7 +178,7 @@ export default class Level extends Phaser.Scene {
     this.notifyStore();
   }
 
-  panCamera(delta: number): void {
+  private panCamera(delta: number): void {
     if (this.clock.isPaused()) {
       return;
     }
@@ -187,14 +187,14 @@ export default class Level extends Phaser.Scene {
     this.requireCamera().panBy(velocity.x, velocity.y);
   }
 
-  getPanVelocity(delta: number): Direction {
+  private getPanVelocity(delta: number): Direction {
     const direction = this.getArrowDirection();
     const distance = (gameConfig.camera.panSpeedPxPerSecond * delta) / MS_PER_SECOND;
 
     return { x: direction.x * distance, y: direction.y * distance };
   }
 
-  getArrowDirection(): Direction {
+  public getArrowDirection(): Direction {
     if (!this.cursors) {
       return ZERO_VELOCITY;
     }
@@ -205,19 +205,19 @@ export default class Level extends Phaser.Scene {
     };
   }
 
-  axisValue(positive: { isDown: boolean }, negative: { isDown: boolean }): number {
+  private axisValue(positive: { isDown: boolean }, negative: { isDown: boolean }): number {
     return Number(positive.isDown) - Number(negative.isDown);
   }
 
-  handlePointerDown(pointer: PointerLike): void {
+  public handlePointerDown(pointer: PointerLike): void {
     this.selectAt(this.toWorldPoint(pointer));
   }
 
-  selectAt(cell: Point): void {
+  private selectAt(cell: Point): void {
     this.selectUnitOrFallback(this.requireWorld().getUnitAt(cell.getX(), cell.getY()), cell);
   }
 
-  selectUnitOrFallback(unit: Unit | null, cell: Point): void {
+  private selectUnitOrFallback(unit: Unit | null, cell: Point): void {
     if (unit) {
       this.selectUnit(unit);
       return;
@@ -226,14 +226,14 @@ export default class Level extends Phaser.Scene {
     this.selectCellObject(cell);
   }
 
-  selectCellObject(cell: Point): void {
+  private selectCellObject(cell: Point): void {
     this.selectBuildingOrFallback(
       this.requireMap().getBuildingAt(cell.getX(), cell.getY()),
       cell
     );
   }
 
-  selectBuildingOrFallback(building: Building | null, cell: Point): void {
+  private selectBuildingOrFallback(building: Building | null, cell: Point): void {
     if (building) {
       this.selectBuilding(building);
       return;
@@ -246,14 +246,14 @@ export default class Level extends Phaser.Scene {
    * Phaser gives the pointer in screen space, so it must be converted through
    * the camera before it can be mapped onto map cells.
    */
-  toWorldPoint(pointer: PointerLike): Point {
+  private toWorldPoint(pointer: PointerLike): Point {
     const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     const cell = this.requireMap().pixelsToCell(world.x, world.y);
 
     return new Point(cell.getX(), cell.getY());
   }
 
-  selectDeposit(deposit: Deposit | null): void {
+  private selectDeposit(deposit: Deposit | null): void {
     this.selection = deposit;
 
     this.highlightSelection(deposit);
@@ -261,7 +261,7 @@ export default class Level extends Phaser.Scene {
     this.notifyStore();
   }
 
-  selectBuilding(building: Building | null): void {
+  private selectBuilding(building: Building | null): void {
     this.selection = building;
 
     this.highlightSelection(building);
@@ -269,7 +269,7 @@ export default class Level extends Phaser.Scene {
     this.notifyStore();
   }
 
-  selectUnit(unit: Unit | null): void {
+  private selectUnit(unit: Unit | null): void {
     this.selection = unit;
 
     this.highlightSelection(unit);
@@ -277,7 +277,7 @@ export default class Level extends Phaser.Scene {
     this.notifyStore();
   }
 
-  highlightSelection(selection: SelectedObject | null): void {
+  public highlightSelection(selection: SelectedObject | null): void {
     if (!selection) {
       this.clearSelectionHighlight();
       return;
@@ -286,7 +286,7 @@ export default class Level extends Phaser.Scene {
     this.highlightObject(selection);
   }
 
-  highlightObject(selection: SelectedObject): void {
+  private highlightObject(selection: SelectedObject): void {
     if (isUnit(selection)) {
       this.requireRenderer().selectUnit(selection);
       return;
@@ -295,7 +295,7 @@ export default class Level extends Phaser.Scene {
     this.highlightNonUnit(selection);
   }
 
-  highlightNonUnit(selection: Deposit | Building): void {
+  private highlightNonUnit(selection: Deposit | Building): void {
     if (isBuilding(selection)) {
       this.requireRenderer().selectBuilding(selection);
       return;
@@ -304,11 +304,11 @@ export default class Level extends Phaser.Scene {
     this.requireRenderer().select(selection);
   }
 
-  setSelectionChangeHandler(handler: SelectionChangeHandler | null): void {
+  public setSelectionChangeHandler(handler: SelectionChangeHandler | null): void {
     this.selectionChangeHandler = handler;
   }
 
-  getSelectionInfo(): SelectedInfo | null {
+  public getSelectionInfo(): SelectedInfo | null {
     if (!this.selection) {
       return null;
     }
@@ -316,7 +316,7 @@ export default class Level extends Phaser.Scene {
     return this.toSelectedInfo(this.selection);
   }
 
-  toSelectedInfo(selection: SelectedObject): SelectedInfo {
+  private toSelectedInfo(selection: SelectedObject): SelectedInfo {
     if (isUnit(selection)) {
       return { kind: "unit", unit: selection.getInfo() };
     }
@@ -324,7 +324,7 @@ export default class Level extends Phaser.Scene {
     return this.toNonUnitSelectedInfo(selection);
   }
 
-  toNonUnitSelectedInfo(selection: Deposit | Building): SelectedInfo {
+  private toNonUnitSelectedInfo(selection: Deposit | Building): SelectedInfo {
     if (isBuilding(selection)) {
       return {
         kind: "building",
@@ -336,7 +336,7 @@ export default class Level extends Phaser.Scene {
     return { kind: "deposit", deposit: selection.getInfo() };
   }
 
-  notifySelection(): void {
+  private notifySelection(): void {
     if (!this.selectionChangeHandler) {
       return;
     }
@@ -344,19 +344,19 @@ export default class Level extends Phaser.Scene {
     this.selectionChangeHandler(this.getSelectionInfo());
   }
 
-  setSimulationChangeHandler(handler: SimulationChangeHandler | null): void {
+  public setSimulationChangeHandler(handler: SimulationChangeHandler | null): void {
     this.simulationChangeHandler = handler;
   }
 
-  setStoreChangeHandler(handler: StoreChangeHandler | null): void {
+  public setStoreChangeHandler(handler: StoreChangeHandler | null): void {
     this.storeChangeHandler = handler;
   }
 
-  getStoreInfo(): ResourceStoreInfo | null {
+  public getStoreInfo(): ResourceStoreInfo | null {
     return this.selectedWarehouseInfo();
   }
 
-  selectedWarehouseInfo(): ResourceStoreInfo | null {
+  private selectedWarehouseInfo(): ResourceStoreInfo | null {
     if (!this.selection || !isBuilding(this.selection)) {
       return null;
     }
@@ -364,7 +364,7 @@ export default class Level extends Phaser.Scene {
     return this.requireWorld().getStoreInfo(this.selection);
   }
 
-  notifyStore(): void {
+  public notifyStore(): void {
     if (!this.storeChangeHandler) {
       return;
     }
@@ -372,11 +372,11 @@ export default class Level extends Phaser.Scene {
     this.storeChangeHandler(this.getStoreInfo());
   }
 
-  getSimulationInfo(): SimulationInfo {
+  public getSimulationInfo(): SimulationInfo {
     return { paused: this.clock.isPaused(), speed: this.clock.getSpeed() };
   }
 
-  notifySimulation(): void {
+  private notifySimulation(): void {
     if (!this.simulationChangeHandler) {
       return;
     }
@@ -384,7 +384,7 @@ export default class Level extends Phaser.Scene {
     this.simulationChangeHandler(this.getSimulationInfo());
   }
 
-  handleKeyDown(event: KeyLike): void {
+  public handleKeyDown(event: KeyLike): void {
     if (event.key === PAUSE_KEY) {
       this.togglePause();
       return;
@@ -393,7 +393,7 @@ export default class Level extends Phaser.Scene {
     this.applySpeedKey(event.key);
   }
 
-  applySpeedKey(key: string): void {
+  private applySpeedKey(key: string): void {
     if (!SPEED_KEYS.includes(key)) {
       return;
     }
@@ -401,7 +401,7 @@ export default class Level extends Phaser.Scene {
     this.setSpeed(Number(key));
   }
 
-  togglePause(): void {
+  private togglePause(): void {
     if (this.clock.isPaused()) {
       this.clock.resume();
       this.notifySimulation();
@@ -412,7 +412,7 @@ export default class Level extends Phaser.Scene {
     this.notifySimulation();
   }
 
-  setSpeed(speed: number): void {
+  public setSpeed(speed: number): void {
     if (!this.clock.isAllowedSpeed(speed)) {
       return;
     }
@@ -421,7 +421,7 @@ export default class Level extends Phaser.Scene {
     this.notifySimulation();
   }
 
-  handleWheel(pointer: unknown, objects: unknown[], deltaX: number, deltaY: number): void {
+  public handleWheel(pointer: unknown, objects: unknown[], deltaX: number, deltaY: number): void {
     if (deltaY === 0) {
       return;
     }
@@ -429,7 +429,7 @@ export default class Level extends Phaser.Scene {
     this.applyZoom(deltaY);
   }
 
-  applyZoom(deltaY: number): void {
+  private applyZoom(deltaY: number): void {
     if (deltaY < 0) {
       this.requireCamera().zoomIn();
       return;
@@ -438,7 +438,7 @@ export default class Level extends Phaser.Scene {
     this.requireCamera().zoomOut();
   }
 
-  handleShutdown(): void {
+  public handleShutdown(): void {
     this.selection = null;
     this.world = null;
     this.selectionChangeHandler = null;
@@ -448,7 +448,7 @@ export default class Level extends Phaser.Scene {
     this.clearSelectionHighlight();
   }
 
-  clearSelectionHighlight(): void {
+  private clearSelectionHighlight(): void {
     if (!this.sceneRenderer) {
       return;
     }
@@ -456,7 +456,7 @@ export default class Level extends Phaser.Scene {
     this.sceneRenderer.clearSelection();
   }
 
-  requireMap(): WorldMap {
+  public requireMap(): WorldMap {
     if (!this.map) {
       throw new Error("карта ещё не создана");
     }
@@ -464,7 +464,7 @@ export default class Level extends Phaser.Scene {
     return this.map;
   }
 
-  requireWorld(): GameWorld {
+  public requireWorld(): GameWorld {
     if (!this.world) {
       throw new Error("мир ещё не создан");
     }
@@ -472,7 +472,7 @@ export default class Level extends Phaser.Scene {
     return this.world;
   }
 
-  requireRenderer(): SceneRenderer {
+  public requireRenderer(): SceneRenderer {
     if (!this.sceneRenderer) {
       throw new Error("рендерер ещё не создан");
     }
@@ -480,7 +480,7 @@ export default class Level extends Phaser.Scene {
     return this.sceneRenderer;
   }
 
-  requireCamera(): CameraController {
+  public requireCamera(): CameraController {
     if (!this.cameraController) {
       throw new Error("камера ещё не создана");
     }
@@ -488,7 +488,7 @@ export default class Level extends Phaser.Scene {
     return this.cameraController;
   }
 
-  requireKeyboard(): Phaser.Input.Keyboard.KeyboardPlugin {
+  public requireKeyboard(): Phaser.Input.Keyboard.KeyboardPlugin {
     if (!this.input.keyboard) {
       throw new Error("клавиатура недоступна");
     }

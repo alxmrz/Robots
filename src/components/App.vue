@@ -1,11 +1,11 @@
 <template>
   <div>
-    <Main/>
+    <MainLayout />
   </div>
 </template>
 
 <script setup lang="ts">
-import Main from './layouts/Main.vue'
+import MainLayout from './layouts/MainLayout.vue'
 </script>
 
 <style>

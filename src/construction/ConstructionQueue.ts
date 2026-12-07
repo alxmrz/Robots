@@ -10,17 +10,17 @@ export default class ConstructionQueue {
 
   private nextSeq: number;
 
-  constructor() {
+  public constructor() {
     this.entries = [];
     this.nextSeq = 0;
   }
 
-  add(task: ConstructionTask): void {
+  public add(task: ConstructionTask): void {
     this.entries.push({ task, seq: this.nextSeq });
     this.nextSeq += 1;
   }
 
-  next(): ConstructionTask | null {
+  public next(): ConstructionTask | null {
     const entry = this.sortedEntries().shift();
 
     if (!entry) {
@@ -32,7 +32,7 @@ export default class ConstructionQueue {
     return entry.task;
   }
 
-  nextReady(): ConstructionTask | null {
+  public nextReady(): ConstructionTask | null {
     const entry = this.sortedEntries().find((candidate) => candidate.task.isReady());
 
     if (!entry) {
@@ -44,31 +44,31 @@ export default class ConstructionQueue {
     return entry.task;
   }
 
-  sortedEntries(): QueueEntry[] {
+  private sortedEntries(): QueueEntry[] {
     return this.entries.slice().sort(compareEntries);
   }
 
-  removeEntry(entry: QueueEntry): void {
+  private removeEntry(entry: QueueEntry): void {
     this.entries = this.entries.filter((candidate) => candidate !== entry);
   }
 
-  list(): ConstructionTask[] {
+  public list(): ConstructionTask[] {
     return this.sortedEntries().map((entry) => entry.task);
   }
 
-  remove(task: ConstructionTask): void {
+  public remove(task: ConstructionTask): void {
     this.entries = this.entries.filter((entry) => entry.task !== task);
   }
 
-  has(task: ConstructionTask): boolean {
+  public has(task: ConstructionTask): boolean {
     return this.entries.some((entry) => entry.task === task);
   }
 
-  size(): number {
+  public size(): number {
     return this.entries.length;
   }
 
-  isEmpty(): boolean {
+  public isEmpty(): boolean {
     return this.entries.length === 0;
   }
 }
@@ -76,9 +76,15 @@ export default class ConstructionQueue {
 function compareEntries(first: QueueEntry, second: QueueEntry): number {
   const keys = entryKeys(first);
   const other = entryKeys(second);
-  const index = Math.max(keys.findIndex((value, position) => value !== other[position]), 0);
+  const position = firstDifference(keys, other);
 
-  return keys[index]! - other[index]!;
+  return (keys[position] ?? 0) - (other[position] ?? 0);
+}
+
+function firstDifference(keys: number[], other: number[]): number {
+  const index = keys.findIndex((value, position) => value !== other[position]);
+
+  return Math.max(index, 0);
 }
 
 function entryKeys(entry: QueueEntry): number[] {

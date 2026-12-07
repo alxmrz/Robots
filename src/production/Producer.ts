@@ -47,7 +47,7 @@ export default abstract class Producer {
 
   protected world: ProductionWorld;
 
-  constructor(building: Building, world: ProductionWorld, bufferCapacity: number) {
+  public constructor(building: Building, world: ProductionWorld, bufferCapacity: number) {
     this.building = building;
     this.world = world;
     this.buffer = new ResourceStore(bufferCapacity);

@@ -1,11 +1,11 @@
 <template>
   <div>
-    <Game />
+    <GameView />
   </div>
 </template>
 
 <script setup lang="ts">
-import Game from '../Game.vue'
+import GameView from '../GameView.vue'
 </script>
 
 <style>

@@ -57,7 +57,7 @@ export default class DebugDirector {
 
   private programmed: Set<Building>;
 
-  constructor(
+  public constructor(
     queue: ConstructionQueue,
     map: WorldMap,
     placement: BuildingPlacement,
@@ -228,10 +228,24 @@ export default class DebugDirector {
     rect: { x: number; y: number; width: number; height: number }
   ): Point | null {
     for (let y = rect.y; y < rect.y + rect.height; y += 1) {
-      for (let x = rect.x; x < rect.x + rect.width; x += 1) {
-        if (this.placement.canPlace(definition, x, y)) {
-          return new Point(x, y);
-        }
+      const found = this.scanRow(definition, y, rect);
+
+      if (found) {
+        return found;
+      }
+    }
+
+    return null;
+  }
+
+  private scanRow(
+    definition: BuildingDefinition,
+    y: number,
+    rect: { x: number; width: number }
+  ): Point | null {
+    for (let x = rect.x; x < rect.x + rect.width; x += 1) {
+      if (this.placement.canPlace(definition, x, y)) {
+        return new Point(x, y);
       }
     }
 

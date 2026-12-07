@@ -4,62 +4,71 @@ interface QueueNode<T> {
   seq: number;
 }
 
+/**
+ * Бинарная куча по приоритету с FIFO-порядком для равных приоритетов.
+ * Используется поиском пути и очередями задач, которым нужен быстрый минимум.
+ */
 export default class PriorityQueue<T> {
-  heap: QueueNode<T>[];
+  private heap: QueueNode<T>[];
 
-  sequence: number;
+  private sequence: number;
 
-  constructor() {
+  public constructor() {
     this.heap = [];
     this.sequence = 0;
   }
 
-  add(item: T, priority: number): void {
+  public add(item: T, priority: number): void {
     const node = { item, priority, seq: this.sequence };
     this.sequence += 1;
     this.heap.push(node);
     this.bubbleUp(this.heap.length - 1);
   }
 
-  shift(): T | undefined {
-    if (this.isEmpty()) {
+  public shift(): T | undefined {
+    const root = this.nodeAt(0);
+
+    if (!root) {
       return undefined;
     }
 
-    const root = this.heap[0]!;
-    const last = this.heap.pop()!;
-
-    if (!this.isEmpty()) {
-      this.heap[0] = last;
-      this.bubbleDown(0);
-    }
+    this.removeRoot();
 
     return root.item;
   }
 
-  peek(): T | undefined {
-    if (this.isEmpty()) {
-      return undefined;
-    }
-
-    return this.heap[0]!.item;
+  public peek(): T | undefined {
+    return this.nodeAt(0)?.item;
   }
 
-  size(): number {
+  public size(): number {
     return this.heap.length;
   }
 
-  isEmpty(): boolean {
+  public isEmpty(): boolean {
     return this.heap.length === 0;
   }
 
-  bubbleUp(index: number): void {
+  private removeRoot(): void {
+    const last = this.heap.pop();
+
+    if (last && !this.isEmpty()) {
+      this.heap[0] = last;
+      this.bubbleDown(0);
+    }
+  }
+
+  private nodeAt(index: number): QueueNode<T> | undefined {
+    return this.heap[index];
+  }
+
+  private bubbleUp(index: number): void {
     if (index === 0) {
       return;
     }
 
     const parentIndex = this.parentIndex(index);
-    if (!this.isBefore(this.heap[index]!, this.heap[parentIndex]!)) {
+    if (!this.isBeforeAt(index, parentIndex)) {
       return;
     }
 
@@ -67,13 +76,13 @@ export default class PriorityQueue<T> {
     this.bubbleUp(parentIndex);
   }
 
-  bubbleDown(index: number): void {
+  private bubbleDown(index: number): void {
     const smallest = this.smallestChildIndex(index);
     if (smallest === -1) {
       return;
     }
 
-    if (!this.isBefore(this.heap[smallest]!, this.heap[index]!)) {
+    if (!this.isBeforeAt(smallest, index)) {
       return;
     }
 
@@ -81,7 +90,7 @@ export default class PriorityQueue<T> {
     this.bubbleDown(smallest);
   }
 
-  smallestChildIndex(index: number): number {
+  private smallestChildIndex(index: number): number {
     const left = index * 2 + 1;
     const right = index * 2 + 2;
 
@@ -93,10 +102,28 @@ export default class PriorityQueue<T> {
       return left;
     }
 
-    return this.isBefore(this.heap[left]!, this.heap[right]!) ? left : right;
+    return this.pickSmaller(left, right);
   }
 
-  isBefore(first: QueueNode<T>, second: QueueNode<T>): boolean {
+  private pickSmaller(left: number, right: number): number {
+    return this.isBeforeAt(left, right) ? left : right;
+  }
+
+  private isBeforeAt(first: number, second: number): boolean {
+    return this.isBefore(this.requireNode(first), this.requireNode(second));
+  }
+
+  private requireNode(index: number): QueueNode<T> {
+    const node = this.heap[index];
+
+    if (!node) {
+      throw new Error(`нет узла очереди с индексом ${index}`);
+    }
+
+    return node;
+  }
+
+  private isBefore(first: QueueNode<T>, second: QueueNode<T>): boolean {
     if (first.priority !== second.priority) {
       return first.priority < second.priority;
     }
@@ -104,13 +131,14 @@ export default class PriorityQueue<T> {
     return first.seq < second.seq;
   }
 
-  parentIndex(index: number): number {
+  private parentIndex(index: number): number {
     return Math.floor((index - 1) / 2);
   }
 
-  swap(first: number, second: number): void {
-    const temp = this.heap[first]!;
-    this.heap[first] = this.heap[second]!;
+  private swap(first: number, second: number): void {
+    const temp = this.requireNode(first);
+
+    this.heap[first] = this.requireNode(second);
     this.heap[second] = temp;
   }
 }

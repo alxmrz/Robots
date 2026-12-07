@@ -1,7 +1,7 @@
 import WorldMap from "@app/world/WorldMap";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
-import Tile from "@app/world/Tile";
+import type Tile from "@app/world/Tile";
 import Building from "@app/buildings/Building";
 import { createDefinition } from "@app/buildings/BuildingDefinition";
 import gameConfig from "@app/config/gameConfig";

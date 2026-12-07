@@ -1,33 +1,33 @@
 import gameConfig from "@app/config/gameConfig";
 
 export default class GameClock {
-  speed: number;
+  private speed: number;
 
-  paused: boolean;
+  private paused: boolean;
 
-  time: number;
+  private time: number;
 
-  constructor() {
+  public constructor() {
     this.speed = gameConfig.clock.defaultSpeed;
     this.paused = false;
     this.time = 0;
   }
 
-  pause(): void {
+  public pause(): void {
     this.paused = true;
   }
 
-  resume(): void {
+  public resume(): void {
     this.paused = false;
   }
 
-  setSpeed(speed: number): void {
+  public setSpeed(speed: number): void {
     if (this.isAllowedSpeed(speed)) {
       this.speed = speed;
     }
   }
 
-  tick(deltaMs: number): number {
+  public tick(deltaMs: number): number {
     if (!this.isTickable(deltaMs)) {
       return 0;
     }
@@ -37,27 +37,27 @@ export default class GameClock {
     return elapsed;
   }
 
-  getTime(): number {
+  public getTime(): number {
     return this.time;
   }
 
-  getSpeed(): number {
+  public getSpeed(): number {
     return this.speed;
   }
 
-  isPaused(): boolean {
+  public isPaused(): boolean {
     return this.paused;
   }
 
-  isAllowedSpeed(speed: number): boolean {
+  public isAllowedSpeed(speed: number): boolean {
     return gameConfig.clock.speeds.includes(speed);
   }
 
-  isTickable(deltaMs: number): boolean {
+  private isTickable(deltaMs: number): boolean {
     return !this.paused && this.speed > 0 && deltaMs > 0;
   }
 
-  scale(deltaMs: number): number {
+  private scale(deltaMs: number): number {
     return deltaMs * this.speed;
   }
 }

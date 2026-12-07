@@ -4,38 +4,13 @@ import Building from "@app/buildings/Building";
 import ConstructionTask from "@app/construction/ConstructionTask";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
+import { findFreeSpot } from "../helpers/world";
 
 const TICK_MS = 500;
 const MAX_TICKS = 2000;
 
 function makeWorld(): GameWorld {
   return new GameWorld(new WorldMap());
-}
-
-function isAreaFree(world: GameWorld, x: number, y: number, width: number, height: number): boolean {
-  for (let dy = 0; dy < height; dy += 1) {
-    for (let dx = 0; dx < width; dx += 1) {
-      if (!world.getMap().isFree(x + dx, y + dy)) {
-        return false;
-      }
-    }
-  }
-
-  return true;
-}
-
-function findFreeSpot(world: GameWorld, width: number, height: number): Point {
-  const zone = world.getMap().getStartZoneBounds();
-
-  for (let y = zone.y; y < zone.y + zone.height - height + 1; y += 1) {
-    for (let x = zone.x; x < zone.x + zone.width - width + 1; x += 1) {
-      if (isAreaFree(world, x, y, width, height)) {
-        return new Point(x, y);
-      }
-    }
-  }
-
-  throw new Error("нет свободного места");
 }
 
 function plannedWarehouse(world: GameWorld): ConstructionTask {

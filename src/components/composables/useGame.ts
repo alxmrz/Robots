@@ -68,13 +68,23 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
   });
 
   function onMouseMove(): void {
-    const pointer = game?.input?.mousePointer;
+    const pointer = currentPointer();
     if (!pointer) {
       return;
     }
 
-    mouseX.value = Math.round(pointer.x);
-    mouseY.value = Math.round(pointer.y);
+    updateMouse(Math.round(pointer.x), Math.round(pointer.y));
+  }
+
+  function currentPointer(): Phaser.Input.Pointer | null {
+    const input = game ? game.input : undefined;
+
+    return input ? input.mousePointer : null;
+  }
+
+  function updateMouse(x: number, y: number): void {
+    mouseX.value = x;
+    mouseY.value = y;
   }
 
   function onPointerLeave(): void {

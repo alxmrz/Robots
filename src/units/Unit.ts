@@ -42,7 +42,7 @@ export default class Unit {
 
   private finished: boolean;
 
-  constructor(type: UnitType, map: UnitMap, cell: Point) {
+  public constructor(type: UnitType, map: UnitMap, cell: Point) {
     this.type = type;
     this.map = map;
     this.hp = gameConfig.units.hp[type];
@@ -53,19 +53,19 @@ export default class Unit {
     this.finished = true;
   }
 
-  getType(): UnitType {
+  public getType(): UnitType {
     return this.type;
   }
 
-  getHp(): number {
+  public getHp(): number {
     return this.hp;
   }
 
-  getMaxHp(): number {
+  public getMaxHp(): number {
     return gameConfig.units.hp[this.type];
   }
 
-  damage(amount: number): number {
+  public damage(amount: number): number {
     if (amount <= 0) {
       return 0;
     }
@@ -76,72 +76,78 @@ export default class Unit {
     return actual;
   }
 
-  isDestroyed(): boolean {
+  public isDestroyed(): boolean {
     return this.hp === 0;
   }
 
-  isBusy(): boolean {
+  public isBusy(): boolean {
     return !this.finished && this.path.length > 0;
   }
 
-  hasArrived(): boolean {
+  public hasArrived(): boolean {
     return this.finished;
   }
 
-  getPosition(): Point {
+  public getPosition(): Point {
     return new Point(this.cell.getX(), this.cell.getY());
   }
 
-  getPixelPosition(): Point {
+  public getPixelPosition(): Point {
     return new Point(this.pixelPosition.getX(), this.pixelPosition.getY());
   }
 
-  setPath(cells: Point[]): void {
+  public setPath(cells: Point[]): void {
     this.path = cells.map((cell) => this.map.cellToPixels(cell.getX(), cell.getY()));
     this.targetIndex = 1;
     this.finished = this.path.length <= 1;
   }
 
-  update(elapsedMs: number): void {
+  public update(elapsedMs: number): void {
     if (this.canMove(elapsedMs)) {
       this.advance(this.distanceFor(elapsedMs));
     }
   }
 
-  canMove(elapsedMs: number): boolean {
+  private canMove(elapsedMs: number): boolean {
     return elapsedMs > 0 && !this.finished;
   }
 
-  advance(remaining: number): void {
+  private advance(remaining: number): void {
     this.stepAlong(remaining);
     this.finished = this.targetIndex >= this.path.length;
     this.refreshCell();
   }
 
-  stepAlong(remaining: number): void {
+  private stepAlong(remaining: number): void {
     let left = remaining;
 
     while (this.shouldStep(left)) {
-      left = this.stepToward(this.path[this.targetIndex]!, left);
+      const target = this.path[this.targetIndex];
+
+      if (!target) {
+        return;
+      }
+
+      left = this.stepToward(target, left);
     }
   }
 
-  shouldStep(remaining: number): boolean {
+  private shouldStep(remaining: number): boolean {
     return remaining > MIN_FRACTION && this.targetIndex < this.path.length;
   }
 
-  distanceFor(elapsedMs: number): number {
+  public distanceFor(elapsedMs: number): number {
     return (
       ((gameConfig.units.speedPxPerSecond * elapsedMs) / MS_PER_SECOND) *
       this.currentTravelMultiplier()
     );
   }
 
-  currentTravelMultiplier(): number {
+  public currentTravelMultiplier(): number {
     return this.map.getTravelMultiplier(this.cell.getX(), this.cell.getY());
   }
 
-  stepToward(target: Point, remaining: number): number {
+  private stepToward(target: Point, remaining: number): number {
     const distance = this.distanceTo(target);
     if (distance > remaining) {
       this.moveFraction(target, remaining / distance);
@@ -154,28 +160,28 @@ export default class Unit {
     return remaining - distance;
   }
 
-  distanceTo(target: Point): number {
+  private distanceTo(target: Point): number {
     return Math.hypot(
       target.getX() - this.pixelPosition.getX(),
       target.getY() - this.pixelPosition.getY()
     );
   }
 
-  moveFraction(target: Point, fraction: number): void {
+  private moveFraction(target: Point, fraction: number): void {
     const x = this.pixelPosition.getX() + (target.getX() - this.pixelPosition.getX()) * fraction;
     const y = this.pixelPosition.getY() + (target.getY() - this.pixelPosition.getY()) * fraction;
 
     this.pixelPosition = new Point(x, y);
   }
 
-  refreshCell(): void {
+  private refreshCell(): void {
     this.cell = this.map.pixelsToCell(
       this.pixelPosition.getX(),
       this.pixelPosition.getY()
     );
   }
 
-  getInfo(): UnitInfo {
+  public getInfo(): UnitInfo {
     return {
       type: this.type,
       x: this.cell.getX(),

@@ -19,7 +19,7 @@ export default class MineProduction {
 
   private elapsedMs: number;
 
-  constructor(
+  public constructor(
     building: Building,
     deposit: Deposit,
     bufferCapacity: number = gameConfig.production.mine.bufferCapacity
@@ -30,29 +30,29 @@ export default class MineProduction {
     this.elapsedMs = 0;
   }
 
-  getBuilding(): Building {
+  public getBuilding(): Building {
     return this.building;
   }
 
-  getBuffer(): ResourceStore {
+  public getBuffer(): ResourceStore {
     return this.buffer;
   }
 
-  getResourceType(): ResourceType {
+  public getResourceType(): ResourceType {
     return this.deposit.getResourceType();
   }
 
-  getSupplyTypes(): ResourceType[] {
+  public getSupplyTypes(): ResourceType[] {
     const type = this.getResourceType();
 
     return this.buffer.getAmount(type) > 0 ? [type] : [];
   }
 
-  take(amount: number): number {
+  public take(amount: number): number {
     return this.takeFromBuffer(Math.max(0, amount));
   }
 
-  takeFromBuffer(amount: number): number {
+  private takeFromBuffer(amount: number): number {
     const type = this.getResourceType();
     const taken = Math.min(amount, this.buffer.getAmount(type));
 
@@ -62,18 +62,18 @@ export default class MineProduction {
     return taken;
   }
 
-  unlockProduction(): void {
+  private unlockProduction(): void {
     this.elapsedMs = 0;
   }
 
-  update(elapsedMs: number): void {
+  public update(elapsedMs: number): void {
     if (this.isActive() && elapsedMs > 0) {
       this.elapsedMs += elapsedMs;
       this.produceIntervals();
     }
   }
 
-  produceIntervals(): void {
+  private produceIntervals(): void {
     while (this.shouldProduce()) {
       this.elapsedMs -= this.intervalMs();
       this.produceOnce();
@@ -82,37 +82,37 @@ export default class MineProduction {
     this.resetIfBlocked();
   }
 
-  shouldProduce(): boolean {
+  private shouldProduce(): boolean {
     return this.isIntervalReady() && this.canProduce();
   }
 
-  resetIfBlocked(): void {
+  private resetIfBlocked(): void {
     if (this.isIntervalReady() && !this.canProduce()) {
       this.elapsedMs = 0;
     }
   }
 
-  isActive(): boolean {
+  private isActive(): boolean {
     return this.building.getState() === "active";
   }
 
-  isIntervalReady(): boolean {
+  private isIntervalReady(): boolean {
     return this.elapsedMs >= this.intervalMs();
   }
 
-  canProduce(): boolean {
+  private canProduce(): boolean {
     return this.nextTakeAmount() > 0 && this.buffer.canAdd(this.nextTakeAmount());
   }
 
-  intervalMs(): number {
+  private intervalMs(): number {
     return gameConfig.production.mine.seconds * MS_PER_SECOND;
   }
 
-  produceOnce(): void {
+  private produceOnce(): void {
     this.buffer.add(this.getResourceType(), this.deposit.take(this.nextTakeAmount()));
   }
 
-  nextTakeAmount(): number {
+  private nextTakeAmount(): number {
     return Math.min(gameConfig.production.mine.amount, this.deposit.getAmount());
   }
 }

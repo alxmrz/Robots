@@ -1,5 +1,5 @@
 import gameConfig from "@app/config/gameConfig";
-import Point from "@app/core/Point";
+import type Point from "@app/core/Point";
 import Unit from "@app/units/Unit";
 import type { UnitInfo, UnitMap } from "@app/units/Unit";
 import type Building from "@app/buildings/Building";
@@ -44,7 +44,7 @@ export default class Truck extends Unit {
 
   private unloadElapsedMs: number;
 
-  constructor(map: UnitMap, cell: Point) {
+  public constructor(map: UnitMap, cell: Point) {
     super("truck", map, cell);
     this.state = "idle";
     this.job = null;
@@ -53,27 +53,27 @@ export default class Truck extends Unit {
     this.unloadElapsedMs = 0;
   }
 
-  getState(): TruckState {
+  public getState(): TruckState {
     return this.state;
   }
 
-  getJob(): TruckJob | null {
+  public getJob(): TruckJob | null {
     return this.job;
   }
 
-  getCargo(): TruckCargo | null {
+  public getCargo(): TruckCargo | null {
     return this.cargo === null ? null : { ...this.cargo };
   }
 
-  getCapacity(): number {
+  public getCapacity(): number {
     return gameConfig.units.truckCapacity;
   }
 
-  override isBusy(): boolean {
+  public override isBusy(): boolean {
     return this.state !== "idle" || this.job !== null;
   }
 
-  assignJob(job: TruckJob): boolean {
+  public assignJob(job: TruckJob): boolean {
     if (this.state !== "idle" || this.job !== null) {
       return false;
     }
@@ -89,17 +89,17 @@ export default class Truck extends Unit {
     return true;
   }
 
-  setPickupPath(cells: Point[]): void {
+  public setPickupPath(cells: Point[]): void {
     this.state = "to_pickup";
     this.setPath(cells);
   }
 
-  arriveAtPickup(): void {
+  public arriveAtPickup(): void {
     this.state = "loading";
     this.loadElapsedMs = 0;
   }
 
-  takeCargo(type: ResourceType, amount: number): number {
+  public takeCargo(type: ResourceType, amount: number): number {
     const accepted = Math.max(0, Math.min(amount, this.getCapacity()));
 
     this.cargo = { type, amount: accepted };
@@ -107,22 +107,22 @@ export default class Truck extends Unit {
     return accepted;
   }
 
-  setDeliveryPath(cells: Point[]): void {
+  public setDeliveryPath(cells: Point[]): void {
     this.state = "to_delivery";
     this.setPath(cells);
   }
 
-  arriveAtDelivery(): void {
+  public arriveAtDelivery(): void {
     this.state = "unloading";
     this.unloadElapsedMs = 0;
   }
 
-  finishUnloading(): void {
+  public finishUnloading(): void {
     this.cargo = null;
     this.state = "idle";
   }
 
-  clearJob(): void {
+  public clearJob(): void {
     this.job = null;
     this.cargo = null;
     this.state = "idle";
@@ -130,41 +130,41 @@ export default class Truck extends Unit {
     this.unloadElapsedMs = 0;
   }
 
-  isLoadingDone(): boolean {
+  public isLoadingDone(): boolean {
     return this.state === "loading" && this.loadElapsedMs >= this.loadMillis();
   }
 
-  isUnloadingDone(): boolean {
+  public isUnloadingDone(): boolean {
     return this.state === "unloading" && this.unloadElapsedMs >= this.unloadMillis();
   }
 
-  loadMillis(): number {
+  public loadMillis(): number {
     return gameConfig.units.truckLoadSeconds * MS_PER_SECOND;
   }
 
-  unloadMillis(): number {
+  public unloadMillis(): number {
     return gameConfig.units.truckUnloadSeconds * MS_PER_SECOND;
   }
 
-  override update(elapsedMs: number): void {
+  public override update(elapsedMs: number): void {
     super.update(elapsedMs);
     this.loadElapsedMs += this.loadTick(elapsedMs);
     this.unloadElapsedMs += this.unloadTick(elapsedMs);
   }
 
-  loadTick(elapsedMs: number): number {
+  private loadTick(elapsedMs: number): number {
     return this.state === "loading" ? this.safeElapsed(elapsedMs) : 0;
   }
 
-  unloadTick(elapsedMs: number): number {
+  private unloadTick(elapsedMs: number): number {
     return this.state === "unloading" ? this.safeElapsed(elapsedMs) : 0;
   }
 
-  safeElapsed(elapsedMs: number): number {
+  private safeElapsed(elapsedMs: number): number {
     return Math.max(0, elapsedMs);
   }
 
-  override getInfo(): TruckInfo {
+  public override getInfo(): TruckInfo {
     const cargo = this.cargo;
 
     return {

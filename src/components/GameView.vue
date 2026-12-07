@@ -7,22 +7,42 @@
         class="game-canvas"
         @mousemove="onMouseMove"
         @mouseleave="onPointerLeave"
-      ></div>
+      />
     </section>
 
-    <aside id="debugPanel" class="debug-pane">
+    <aside
+      id="debugPanel"
+      class="debug-pane"
+    >
       <div class="pointer-readout">
         <label class="pointer-field">
           <span>mouseX</span>
-          <input id="mouseX" type="text" :value="mouseX" readonly>
+          <input
+            id="mouseX"
+            type="text"
+            :value="mouseX"
+            readonly
+          >
         </label>
         <label class="pointer-field">
           <span>mouseY</span>
-          <input id="mouseY" type="text" :value="mouseY" readonly>
+          <input
+            id="mouseY"
+            type="text"
+            :value="mouseY"
+            readonly
+          >
         </label>
       </div>
-      <h3 class="debug-title">Информация по объекту:</h3>
-      <p id="objectInfo" class="debug-value">{{ selectionText }}</p>
+      <h3 class="debug-title">
+        Информация по объекту:
+      </h3>
+      <p
+        id="objectInfo"
+        class="debug-value"
+      >
+        {{ selectionText }}
+      </p>
       <ul class="debug-list">
         <li>
           <span>Тип:</span>
@@ -33,10 +53,20 @@
           <span class="debug-number">{{ selectionAmount }}</span>
         </li>
       </ul>
-      <p id="simulationState" class="debug-value">{{ simulationText }}</p>
+      <p
+        id="simulationState"
+        class="debug-value"
+      >
+        {{ simulationText }}
+      </p>
       <template v-if="production">
-        <h3 class="debug-title">Производство:</h3>
-        <ul id="productionList" class="debug-list">
+        <h3 class="debug-title">
+          Производство:
+        </h3>
+        <ul
+          id="productionList"
+          class="debug-list"
+        >
           <li>
             <span>Рецепт:</span>
             <span class="debug-number">{{ production.current || EMPTY_VALUE }}</span>
@@ -45,16 +75,33 @@
             <span>Прогресс:</span>
             <span class="debug-number">{{ productionProgress }}</span>
           </li>
-          <li v-for="(order, index) in production.queue" :key="index">
+          <li
+            v-for="(order, index) in production.queue"
+            :key="index"
+          >
             <span>Заказ {{ index + 1 }}:</span>
             <span class="debug-number">{{ order }}</span>
           </li>
         </ul>
       </template>
-      <h3 class="debug-title">Склад выбранного объекта:</h3>
-      <p id="storeSummary" class="debug-value">{{ storeSummary }}</p>
-      <ul v-if="storeInfo" id="storeList" class="debug-list">
-        <li v-for="row in storeRows" :key="row.type">
+      <h3 class="debug-title">
+        Склад выбранного объекта:
+      </h3>
+      <p
+        id="storeSummary"
+        class="debug-value"
+      >
+        {{ storeSummary }}
+      </p>
+      <ul
+        v-if="storeInfo"
+        id="storeList"
+        class="debug-list"
+      >
+        <li
+          v-for="row in storeRows"
+          :key="row.type"
+        >
           <span>{{ row.label }}:</span>
           <span class="debug-number">{{ row.amount }}</span>
         </li>
@@ -70,6 +117,13 @@ import { RESOURCE_TYPES, type ResourceType } from '@app/economy/ResourceType';
 import type { ResourceStoreInfo } from '@app/economy/ResourceStore';
 import type { SelectedInfo } from '@app/scene/Level';
 import type { UnitType } from '@app/units/Unit';
+
+type NonDepositSelection = Exclude<SelectedInfo, { kind: 'deposit' }>;
+
+interface Summary {
+  text: string;
+  type: string;
+}
 
 const RESOURCE_LABELS: Partial<Record<ResourceType, string>> = {
   stone: 'камень',
@@ -126,21 +180,11 @@ const productionProgress = computed(() => {
   return `${Math.round(production.value.progress * 100)} %`;
 });
 
-const selectionText = computed(() => {
-  if (depositSelection.value) return depositText(depositSelection.value);
-  if (buildingSelection.value) return buildingText(buildingSelection.value);
-  if (unitSelection.value) return unitText(unitSelection.value);
+const selectionSummary = computed(() => summarizeSelection(selectionInfo.value));
 
-  return 'Объект не выбран';
-});
+const selectionText = computed(() => selectionSummary.value?.text ?? 'Объект не выбран');
 
-const selectionType = computed(() => {
-  if (depositSelection.value) return resourceLabel(depositSelection.value);
-  if (buildingSelection.value) return buildingLabel(buildingSelection.value.type);
-  if (unitSelection.value) return unitLabel(unitSelection.value.type);
-
-  return EMPTY_VALUE;
-});
+const selectionType = computed(() => selectionSummary.value?.type ?? EMPTY_VALUE);
 
 const selectionAmount = computed(() => {
   if (depositSelection.value) return String(depositSelection.value.amount);
@@ -173,6 +217,28 @@ const storeSummary = computed(() => storeText(storeInfo.value, selectionInfo.val
 
 function depositOf(info: SelectedInfo | null) {
   return info && info.kind === 'deposit' ? info.deposit : null;
+}
+
+function summarizeSelection(info: SelectedInfo | null): Summary | null {
+  if (!info) return null;
+
+  return info.kind === 'deposit' ? summarizeDeposit(info) : summarizeNonDeposit(info);
+}
+
+function summarizeNonDeposit(info: NonDepositSelection): Summary {
+  return info.kind === 'building' ? summarizeBuilding(info) : summarizeUnit(info);
+}
+
+function summarizeDeposit(info: Extract<SelectedInfo, { kind: 'deposit' }>): Summary {
+  return { text: depositText(info.deposit), type: resourceLabel(info.deposit) };
+}
+
+function summarizeBuilding(info: Extract<SelectedInfo, { kind: 'building' }>): Summary {
+  return { text: buildingText(info.building), type: buildingLabel(info.building.type) };
+}
+
+function summarizeUnit(info: Extract<SelectedInfo, { kind: 'unit' }>): Summary {
+  return { text: unitText(info.unit), type: unitLabel(info.unit.type) };
 }
 
 function storeText(info: ResourceStoreInfo | null, selection: SelectedInfo | null): string {

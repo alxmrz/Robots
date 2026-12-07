@@ -25,7 +25,7 @@ export default class ProductionManager {
 
   private producers: Map<Building, Producer>;
 
-  constructor(world: ProductionWorld) {
+  public constructor(world: ProductionWorld) {
     this.world = world;
     this.producers = new Map<Building, Producer>();
   }

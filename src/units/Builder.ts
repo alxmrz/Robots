@@ -1,4 +1,4 @@
-import Point from "@app/core/Point";
+import type Point from "@app/core/Point";
 import Unit from "@app/units/Unit";
 import type { UnitMap, UnitType } from "@app/units/Unit";
 import type ConstructionTask from "@app/construction/ConstructionTask";
@@ -10,25 +10,25 @@ export default class Builder extends Unit {
 
   private task: ConstructionTask | null;
 
-  constructor(map: UnitMap, cell: Point, type: UnitType = "builder") {
+  public constructor(map: UnitMap, cell: Point, type: UnitType = "builder") {
     super(type, map, cell);
     this.state = "idle";
     this.task = null;
   }
 
-  getState(): BuilderState {
+  public getState(): BuilderState {
     return this.state;
   }
 
-  getTask(): ConstructionTask | null {
+  public getTask(): ConstructionTask | null {
     return this.task;
   }
 
-  override isBusy(): boolean {
+  public override isBusy(): boolean {
     return this.task !== null || this.state !== "idle";
   }
 
-  assignTask(task: ConstructionTask): boolean {
+  public assignTask(task: ConstructionTask): boolean {
     if (this.isBusy()) {
       return false;
     }
@@ -39,7 +39,7 @@ export default class Builder extends Unit {
     return true;
   }
 
-  startWork(): void {
+  public startWork(): void {
     if (!this.task) {
       return;
     }
@@ -47,12 +47,12 @@ export default class Builder extends Unit {
     this.state = "working";
   }
 
-  clearTask(): void {
+  public clearTask(): void {
     this.task = null;
     this.state = "idle";
   }
 
-  override setPath(cells: Point[]): void {
+  public override setPath(cells: Point[]): void {
     super.setPath(cells);
 
     if (!this.task && cells.length > 1) {
@@ -60,22 +60,22 @@ export default class Builder extends Unit {
     }
   }
 
-  override update(elapsedMs: number): void {
+  public override update(elapsedMs: number): void {
     super.update(elapsedMs);
     this.settleIdle();
   }
 
-  settleIdle(): void {
+  private settleIdle(): void {
     if (this.isWalkingWithoutTask()) {
       this.state = this.arrivedState();
     }
   }
 
-  isWalkingWithoutTask(): boolean {
+  private isWalkingWithoutTask(): boolean {
     return !this.task && this.state === "moving";
   }
 
-  arrivedState(): BuilderState {
+  private arrivedState(): BuilderState {
     return this.hasArrived() ? "idle" : this.state;
   }
 }

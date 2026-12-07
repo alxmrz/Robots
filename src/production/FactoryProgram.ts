@@ -13,7 +13,7 @@ export default class FactoryProgram {
 
   private catalog: OrderCatalog;
 
-  constructor(catalog: OrderCatalog = new OrderCatalog()) {
+  public constructor(catalog: OrderCatalog = new OrderCatalog()) {
     this.orders = [];
     this.catalog = catalog;
   }

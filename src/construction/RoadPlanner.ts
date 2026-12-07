@@ -32,11 +32,11 @@ export interface RoadPlannerMap {
 export default class RoadPlanner {
   private registry: BuildingRegistry;
 
-  constructor(registry: BuildingRegistry) {
+  public constructor(registry: BuildingRegistry) {
     this.registry = registry;
   }
 
-  plan(map: RoadPlannerMap, queue: ConstructionQueue, building: Building): void {
+  public plan(map: RoadPlannerMap, queue: ConstructionQueue, building: Building): void {
     if (this.isSkipped(map, building)) {
       return;
     }
@@ -44,23 +44,23 @@ export default class RoadPlanner {
     this.enqueueCells(map, queue, this.findRoadCells(map, this.originOf(building)));
   }
 
-  isSkipped(map: RoadPlannerMap, building: Building): boolean {
+  private isSkipped(map: RoadPlannerMap, building: Building): boolean {
     return building.getDefinition().isPassable() || !this.hasFreeNeighbor(map, building);
   }
 
-  originOf(building: Building): Point {
+  private originOf(building: Building): Point {
     return new Point(building.getX(), building.getY());
   }
 
-  hasFreeNeighbor(map: RoadPlannerMap, building: Building): boolean {
+  private hasFreeNeighbor(map: RoadPlannerMap, building: Building): boolean {
     return building.getCells().some((cell) => this.freeNeighbors(map, cell).length > 0);
   }
 
-  freeNeighbors(map: RoadPlannerMap, cell: Point): Point[] {
+  private freeNeighbors(map: RoadPlannerMap, cell: Point): Point[] {
     return this.neighborsOf(cell).filter((neighbor) => this.isOpenCell(map, neighbor));
   }
 
-  findRoadCells(map: RoadPlannerMap, target: Point): Point[] {
+  public findRoadCells(map: RoadPlannerMap, target: Point): Point[] {
     const starts = this.freeNeighbors(map, target);
     const parents = new Map<string, string>();
 
@@ -71,23 +71,23 @@ export default class RoadPlanner {
     return goal ? this.traceBack(parents, goal) : [];
   }
 
-  search(map: RoadPlannerMap, starts: Point[], parents: Map<string, string>): Point | null {
+  private search(map: RoadPlannerMap, starts: Point[], parents: Map<string, string>): Point | null {
     const queue = starts.slice();
+    let current = queue.shift();
 
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-
+    while (current) {
       if (this.isNetworkCell(map, current)) {
         return current;
       }
 
       queue.push(...this.enqueueOpenNeighbors(map, parents, current));
+      current = queue.shift();
     }
 
     return null;
   }
 
-  enqueueOpenNeighbors(
+  private enqueueOpenNeighbors(
     map: RoadPlannerMap,
     parents: Map<string, string>,
     cell: Point
@@ -97,7 +97,7 @@ export default class RoadPlanner {
     );
   }
 
-  isUnvisitedOpenCell(
+  private isUnvisitedOpenCell(
     map: RoadPlannerMap,
     parents: Map<string, string>,
     neighbor: Point,
@@ -112,7 +112,7 @@ export default class RoadPlanner {
     return true;
   }
 
-  traceBack(parents: Map<string, string>, goal: Point): Point[] {
+  private traceBack(parents: Map<string, string>, goal: Point): Point[] {
     const cells: Point[] = [];
     let current: string | undefined = this.key(goal);
 
@@ -124,7 +124,7 @@ export default class RoadPlanner {
     return cells;
   }
 
-  isNetworkCell(map: RoadPlannerMap, point: Point): boolean {
+  private isNetworkCell(map: RoadPlannerMap, point: Point): boolean {
     return this.neighborsOf(point).some((neighbor) => {
       const building = map.getBuildingAt(neighbor.getX(), neighbor.getY());
 
@@ -132,11 +132,11 @@ export default class RoadPlanner {
     });
   }
 
-  enqueueCells(map: RoadPlannerMap, queue: ConstructionQueue, cells: Point[]): void {
+  public enqueueCells(map: RoadPlannerMap, queue: ConstructionQueue, cells: Point[]): void {
     cells.forEach((cell) => this.placeRoad(map, queue, cell));
   }
 
-  placeRoad(map: RoadPlannerMap, queue: ConstructionQueue, cell: Point): void {
+  private placeRoad(map: RoadPlannerMap, queue: ConstructionQueue, cell: Point): void {
     if (!this.isOpenCell(map, cell)) {
       return;
     }
@@ -148,23 +148,23 @@ export default class RoadPlanner {
     queue.add(ConstructionTask.forBuild(definition, building));
   }
 
-  isOpenCell(map: RoadPlannerMap, cell: Point): boolean {
+  private isOpenCell(map: RoadPlannerMap, cell: Point): boolean {
     return map.isInBounds(cell.getX(), cell.getY()) && map.isFree(cell.getX(), cell.getY());
   }
 
-  neighborsOf(cell: Point): Point[] {
+  private neighborsOf(cell: Point): Point[] {
     return NEIGHBOR_OFFSETS.map(
       ([dx, dy]) => new Point(cell.getX() + dx, cell.getY() + dy)
     );
   }
 
-  key(point: Point): string {
+  private key(point: Point): string {
     return `${point.getX()},${point.getY()}`;
   }
 
-  pointOf(key: string): Point {
-    const [x, y] = key.split(",").map(Number);
+  private pointOf(key: string): Point {
+    const [x = 0, y = 0] = key.split(",").map(Number);
 
-    return new Point(x!, y!);
+    return new Point(x, y);
   }
 }

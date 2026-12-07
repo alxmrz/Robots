@@ -13,48 +13,48 @@ import type Building from "@app/buildings/Building";
 export default class WarehouseNetwork {
   private stores: Map<Building, ResourceStore>;
 
-  constructor() {
+  public constructor() {
     this.stores = new Map<Building, ResourceStore>();
   }
 
-  addWarehouse(building: Building, store: ResourceStore = new ResourceStore()): ResourceStore {
+  public addWarehouse(building: Building, store: ResourceStore = new ResourceStore()): ResourceStore {
     this.stores.set(building, store);
 
     return store;
   }
 
-  getStore(building: Building): ResourceStore | null {
+  public getStore(building: Building): ResourceStore | null {
     return this.stores.get(building) ?? null;
   }
 
-  getStoreInfo(building: Building): ResourceStoreInfo | null {
+  public getStoreInfo(building: Building): ResourceStoreInfo | null {
     return this.getStore(building)?.getInfo() ?? null;
   }
 
-  getStores(): ResourceStore[] {
+  public getStores(): ResourceStore[] {
     return Array.from(this.stores.values());
   }
 
-  getWarehouses(): Building[] {
+  public getWarehouses(): Building[] {
     return Array.from(this.stores.keys());
   }
 
-  getWarehouseEntries(): [Building, ResourceStore][] {
+  public getWarehouseEntries(): [Building, ResourceStore][] {
     return Array.from(this.stores.entries());
   }
 
-  hasStore(building: Building): boolean {
+  public hasStore(building: Building): boolean {
     return this.stores.has(building);
   }
 
-  getTotal(resourceType: ResourceType): number {
+  public getTotal(resourceType: ResourceType): number {
     return this.getStores().reduce(
       (total, store) => total + store.getAmount(resourceType),
       0
     );
   }
 
-  canTake(inputs: ResourceStoreSnapshot): boolean {
+  public canTake(inputs: ResourceStoreSnapshot): boolean {
     return (Object.entries(inputs) as [ResourceType, number][]).every(
       ([type, amount]) => this.getTotal(type) >= amount
     );

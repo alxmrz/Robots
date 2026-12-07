@@ -9,34 +9,34 @@ export interface DepositInfo {
 }
 
 export default class Deposit {
-  resourceType: ResourceType;
+  private resourceType: ResourceType;
 
-  initialAmount: number;
+  private initialAmount: number;
 
-  amount: number;
+  private amount: number;
 
-  cells: Point[];
+  private cells: Point[];
 
-  constructor(resourceType: ResourceType, amount: number, cells: Point[]) {
+  public constructor(resourceType: ResourceType, amount: number, cells: Point[]) {
     this.resourceType = resourceType;
     this.initialAmount = amount;
     this.amount = amount;
     this.cells = cells.slice();
   }
 
-  getResourceType(): ResourceType {
+  public getResourceType(): ResourceType {
     return this.resourceType;
   }
 
-  getAmount(): number {
+  public getAmount(): number {
     return this.amount;
   }
 
-  getInitialAmount(): number {
+  public getInitialAmount(): number {
     return this.initialAmount;
   }
 
-  take(amount: number): number {
+  public take(amount: number): number {
     if (amount <= 0) {
       return 0;
     }
@@ -47,11 +47,11 @@ export default class Deposit {
     return taken;
   }
 
-  isEmpty(): boolean {
+  public isEmpty(): boolean {
     return this.amount === 0;
   }
 
-  containsCell(point: Point | null): boolean {
+  public containsCell(point: Point | null): boolean {
     if (!point) {
       return false;
     }
@@ -59,11 +59,11 @@ export default class Deposit {
     return this.cells.some((cell) => cell.equals(point));
   }
 
-  getCells(): Point[] {
+  public getCells(): Point[] {
     return this.cells.slice();
   }
 
-  getInfo(): DepositInfo {
+  public getInfo(): DepositInfo {
     return {
       resourceType: this.resourceType,
       amount: this.amount,

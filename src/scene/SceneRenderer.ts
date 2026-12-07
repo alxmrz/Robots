@@ -1,6 +1,6 @@
 import gameConfig from "@app/config/gameConfig";
 import depositVisual from "@app/scene/depositVisual";
-import Point from "@app/core/Point";
+import type Point from "@app/core/Point";
 import type Deposit from "@app/world/Deposit";
 import type WorldMap from "@app/world/WorldMap";
 import type Building from "@app/buildings/Building";
@@ -80,6 +80,8 @@ interface UnitObjects {
   label: TextLike | null;
 }
 
+const DEFAULT_SHAPE = "drawCircle";
+
 const SHAPE_DRAWERS = new Map<string, string>([
   ["circle", "drawCircle"],
   ["square", "drawSquare"],
@@ -88,25 +90,25 @@ const SHAPE_DRAWERS = new Map<string, string>([
 ]);
 
 export default class SceneRenderer {
-  scene: SceneLike;
+  private scene: SceneLike;
 
-  map: WorldMap;
+  private map: WorldMap;
 
-  shapes: Map<Deposit, DepositShape>;
+  private shapes: Map<Deposit, DepositShape>;
 
-  selected: Deposit | null;
+  private selected: Deposit | null;
 
-  buildings: Map<Building, BuildingObjects>;
+  private buildings: Map<Building, BuildingObjects>;
 
-  units: Map<Unit, UnitObjects>;
+  private units: Map<Unit, UnitObjects>;
 
-  selectedBuilding: Building | null;
+  private selectedBuilding: Building | null;
 
-  selectedUnit: Unit | null;
+  private selectedUnit: Unit | null;
 
-  pathGraphics: GraphicsLike | null;
+  public pathGraphics: GraphicsLike | null;
 
-  constructor(scene: SceneLike, map: WorldMap) {
+  public constructor(scene: SceneLike, map: WorldMap) {
     this.scene = scene;
     this.map = map;
     this.shapes = new Map<Deposit, DepositShape>();
@@ -118,45 +120,45 @@ export default class SceneRenderer {
     this.pathGraphics = null;
   }
 
-  getShape(deposit: Deposit): DepositShape | undefined {
+  public getShape(deposit: Deposit): DepositShape | undefined {
     return this.shapes.get(deposit);
   }
 
-  getSelected(): Deposit | null {
+  public getSelected(): Deposit | null {
     return this.selected;
   }
 
-  getSelectedBuilding(): Building | null {
+  public getSelectedBuilding(): Building | null {
     return this.selectedBuilding;
   }
 
-  getSelectedUnit(): Unit | null {
+  public getSelectedUnit(): Unit | null {
     return this.selectedUnit;
   }
 
-  getBuildingShape(building: Building): DepositShape | undefined {
+  public getBuildingShape(building: Building): DepositShape | undefined {
     return this.buildings.get(building)?.shape;
   }
 
-  getBuildingLabel(building: Building): TextLike | undefined {
+  public getBuildingLabel(building: Building): TextLike | undefined {
     return this.buildings.get(building)?.label;
   }
 
-  getUnitShape(unit: Unit): DepositShape | undefined {
+  public getUnitShape(unit: Unit): DepositShape | undefined {
     return this.units.get(unit)?.shape;
   }
 
-  getUnitLabel(unit: Unit): TextLike | undefined {
+  public getUnitLabel(unit: Unit): TextLike | undefined {
     return this.units.get(unit)?.label ?? undefined;
   }
 
-  render(world?: GameWorld): void {
+  public render(world?: GameWorld): void {
     this.drawGrid();
     this.map.getDeposits().forEach((deposit) => this.drawDeposit(deposit));
     this.renderWorld(world);
   }
 
-  renderWorld(world?: GameWorld): void {
+  private renderWorld(world?: GameWorld): void {
     if (!world) {
       return;
     }
@@ -165,7 +167,7 @@ export default class SceneRenderer {
     world.getUnits().forEach((unit) => this.drawUnit(unit));
   }
 
-  select(deposit: Deposit): void {
+  public select(deposit: Deposit): void {
     this.clearSelection();
     this.selected = deposit;
 
@@ -177,7 +179,7 @@ export default class SceneRenderer {
     shape.setStrokeStyle(...selectionStroke());
   }
 
-  selectBuilding(building: Building): void {
+  public selectBuilding(building: Building): void {
     this.clearSelection();
     this.selectedBuilding = building;
 
@@ -189,7 +191,7 @@ export default class SceneRenderer {
     shape.setStrokeStyle(...selectionStroke());
   }
 
-  selectUnit(unit: Unit): void {
+  public selectUnit(unit: Unit): void {
     this.clearSelection();
     this.selectedUnit = unit;
 
@@ -201,13 +203,13 @@ export default class SceneRenderer {
     shape.setStrokeStyle(...selectionStroke());
   }
 
-  clearSelection(): void {
+  public clearSelection(): void {
     this.clearDepositSelection();
     this.clearBuildingSelection();
     this.clearUnitSelection();
   }
 
-  clearDepositSelection(): void {
+  private clearDepositSelection(): void {
     if (!this.selected) {
       return;
     }
@@ -220,7 +222,7 @@ export default class SceneRenderer {
     this.selected = null;
   }
 
-  clearBuildingSelection(): void {
+  private clearBuildingSelection(): void {
     if (!this.selectedBuilding) {
       return;
     }
@@ -233,7 +235,7 @@ export default class SceneRenderer {
     this.selectedBuilding = null;
   }
 
-  clearUnitSelection(): void {
+  private clearUnitSelection(): void {
     if (!this.selectedUnit) {
       return;
     }
@@ -246,7 +248,7 @@ export default class SceneRenderer {
     this.selectedUnit = null;
   }
 
-  drawGrid(): void {
+  private drawGrid(): void {
     const grid = gameConfig.scene.grid;
 
     this.scene.add
@@ -263,14 +265,14 @@ export default class SceneRenderer {
       .setCellPadding(0);
   }
 
-  drawDeposit(deposit: Deposit): void {
+  private drawDeposit(deposit: Deposit): void {
     const point = this.depositPoint(deposit);
     const visual = depositVisual(deposit.getResourceType());
 
     this.shapes.set(deposit, this.createShape(visual.shape, point, visual.color));
   }
 
-  drawBuilding(building: Building): void {
+  public drawBuilding(building: Building): void {
     if (this.buildings.has(building)) {
       return;
     }
@@ -286,7 +288,7 @@ export default class SceneRenderer {
     this.buildings.set(building, { shape, label });
   }
 
-  drawBuildingLabel(building: Building, bounds: PixelRect): TextLike {
+  private drawBuildingLabel(building: Building, bounds: PixelRect): TextLike {
     const x = bounds.x + bounds.width / 2;
     const y = bounds.y + bounds.height / 2;
 
@@ -295,7 +297,7 @@ export default class SceneRenderer {
       .setOrigin(LABEL_ORIGIN, LABEL_ORIGIN);
   }
 
-  drawUnit(unit: Unit): void {
+  public drawUnit(unit: Unit): void {
     if (this.units.has(unit)) {
       return;
     }
@@ -309,7 +311,7 @@ export default class SceneRenderer {
     this.units.set(unit, { shape, label: this.drawUnitLabel(unit, point, radius) });
   }
 
-  drawUnitLabel(unit: Unit, point: Point, radius: number): TextLike | null {
+  private drawUnitLabel(unit: Unit, point: Point, radius: number): TextLike | null {
     const text = unitLabel(unit);
 
     if (text === "") {
@@ -321,13 +323,13 @@ export default class SceneRenderer {
     return this.scene.add.text(point.getX(), y, text).setOrigin(LABEL_ORIGIN, LABEL_ORIGIN);
   }
 
-  refresh(world: GameWorld): void {
+  public refresh(world: GameWorld): void {
     world.getBuildings().forEach((building) => this.updateBuilding(building));
     world.getUnits().forEach((unit) => this.updateUnit(unit));
     this.refreshPath(world);
   }
 
-  refreshPath(world: GameWorld): void {
+  public refreshPath(world: GameWorld): void {
     const trace = world.getLastPath();
 
     if (!trace) {
@@ -338,7 +340,7 @@ export default class SceneRenderer {
     this.showPath(trace);
   }
 
-  showPath(trace: PathTrace): void {
+  public showPath(trace: PathTrace): void {
     this.clearPath();
 
     const graphics = this.scene.add.graphics();
@@ -347,7 +349,7 @@ export default class SceneRenderer {
     this.drawPathSegments(graphics, trace);
   }
 
-  drawPathSegments(graphics: GraphicsLike, trace: PathTrace): void {
+  private drawPathSegments(graphics: GraphicsLike, trace: PathTrace): void {
     const config = gameConfig.scene.debug;
 
     graphics.lineStyle(config.strokeWidth, config.pathColor);
@@ -356,7 +358,7 @@ export default class SceneRenderer {
     this.drawRoadSegments(graphics, trace.cells, trace.roadFlags);
   }
 
-  drawRoadSegments(graphics: GraphicsLike, cells: Point[], roadFlags: boolean[]): void {
+  private drawRoadSegments(graphics: GraphicsLike, cells: Point[], roadFlags: boolean[]): void {
     cells.forEach((cell, index) => {
       if (!roadFlags[index]) {
         return;
@@ -366,21 +368,21 @@ export default class SceneRenderer {
     });
   }
 
-  drawRoadSegment(graphics: GraphicsLike, cells: Point[], index: number): void {
+  private drawRoadSegment(graphics: GraphicsLike, cells: Point[], index: number): void {
     const config = gameConfig.scene.debug;
-    const start = cells[index]!;
+    const start = cells[index];
     const next = cells[index + 1];
 
     graphics.lineStyle(config.strokeWidth, config.roadColor);
 
-    if (!next) {
+    if (!start || !next) {
       return;
     }
 
     this.strokeSegment(graphics, start, next);
   }
 
-  drawPolyline(graphics: GraphicsLike, cells: Point[], from: number): void {
+  private drawPolyline(graphics: GraphicsLike, cells: Point[], from: number): void {
     cells.slice(from).forEach((cell, index) => {
       const next = cells[from + index + 1];
 
@@ -390,7 +392,7 @@ export default class SceneRenderer {
     });
   }
 
-  strokeSegment(graphics: GraphicsLike, from: Point, to: Point): void {
+  private strokeSegment(graphics: GraphicsLike, from: Point, to: Point): void {
     const start = this.map.cellToPixels(from.getX(), from.getY());
     const end = this.map.cellToPixels(to.getX(), to.getY());
 
@@ -400,7 +402,7 @@ export default class SceneRenderer {
     graphics.strokePath();
   }
 
-  clearPath(): void {
+  private clearPath(): void {
     if (!this.pathGraphics) {
       return;
     }
@@ -409,13 +411,13 @@ export default class SceneRenderer {
     this.pathGraphics = null;
   }
 
-  updateBuilding(building: Building): void {
+  private updateBuilding(building: Building): void {
     this.drawBuilding(building);
 
-    this.getBuildingLabel(building)!.setText(buildingLabel(building));
+    this.getBuildingLabel(building)?.setText(buildingLabel(building));
   }
 
-  updateUnit(unit: Unit): void {
+  public updateUnit(unit: Unit): void {
     this.drawUnit(unit);
 
     const shape = this.getUnitShape(unit);
@@ -423,7 +425,7 @@ export default class SceneRenderer {
     this.updateUnitLabel(unit);
   }
 
-  moveUnitShape(shape: DepositShape | undefined, point: Point): void {
+  private moveUnitShape(shape: DepositShape | undefined, point: Point): void {
     if (!shape?.setPosition) {
       return;
     }
@@ -431,7 +433,7 @@ export default class SceneRenderer {
     shape.setPosition(point.getX(), point.getY());
   }
 
-  updateUnitLabel(unit: Unit): void {
+  private updateUnitLabel(unit: Unit): void {
     const label = this.getUnitLabel(unit);
 
     if (label) {
@@ -439,7 +441,7 @@ export default class SceneRenderer {
     }
   }
 
-  buildingPixels(building: Building): PixelRect {
+  private buildingPixels(building: Building): PixelRect {
     const tileSize = gameConfig.world.tileSizePx;
 
     return {
@@ -450,26 +452,35 @@ export default class SceneRenderer {
     };
   }
 
-  depositPoint(deposit: Deposit): Point {
-    const cells = deposit.getCells();
+  private depositPoint(deposit: Deposit): Point {
+    const [first] = deposit.getCells();
 
-    return this.map.cellToPixels(cells[0]!.getX(), cells[0]!.getY());
+    if (!first) {
+      return this.map.cellToPixels(0, 0);
+    }
+
+    return this.map.cellToPixels(first.getX(), first.getY());
   }
 
-  createShape(shapeName: string, point: Point, color: number): DepositShape {
-    const method = SHAPE_DRAWERS.get(shapeName) ?? SHAPE_DRAWERS.get("circle")!;
+  public createShape(shapeName: string, point: Point, color: number): DepositShape {
+    const method = SHAPE_DRAWERS.get(shapeName) ?? DEFAULT_SHAPE;
+
+    return this.runDrawer(method, point, color);
+  }
+
+  private runDrawer(method: string, point: Point, color: number): DepositShape {
     const drawer = this[method as keyof this] as unknown as Drawer;
 
     return drawer.call(this, point, color);
   }
 
-  drawCircle(point: Point, color: number): DepositShape {
+  private drawCircle(point: Point, color: number): DepositShape {
     return this.scene.add
       .circle(point.getX(), point.getY(), depositRadius(), color)
       .setStrokeStyle(...depositStroke());
   }
 
-  drawSquare(point: Point, color: number): DepositShape {
+  private drawSquare(point: Point, color: number): DepositShape {
     const size = depositRadius() * 2;
 
     return this.scene.add
@@ -477,11 +488,11 @@ export default class SceneRenderer {
       .setStrokeStyle(...depositStroke());
   }
 
-  drawDiamond(point: Point, color: number): DepositShape {
+  private drawDiamond(point: Point, color: number): DepositShape {
     return this.drawPolygon(point, color, DIAMOND_VERTICES);
   }
 
-  drawTriangle(point: Point, color: number): DepositShape {
+  private drawTriangle(point: Point, color: number): DepositShape {
     return this.drawPolygon(point, color, TRIANGLE_VERTICES);
   }
 
@@ -500,7 +511,7 @@ export default class SceneRenderer {
    * fixed on master by #7362, not yet released. With `displayOrigin = 0` the
    * broken comparison is harmless and the full outline is stroked.
    */
-  drawPolygon(point: Point, color: number, sides: number): DepositShape {
+  public drawPolygon(point: Point, color: number, sides: number): DepositShape {
     const radius = depositRadius();
     const points = polygonPoints(sides, radius);
 

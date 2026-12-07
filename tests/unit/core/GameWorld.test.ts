@@ -5,6 +5,7 @@ import Point from "@app/core/Point";
 import Building from "@app/buildings/Building";
 import ConstructionTask from "@app/construction/ConstructionTask";
 import gameConfig from "@app/config/gameConfig";
+import { findFreeSpot } from "../../helpers/world";
 
 const STEP_MS = 1000;
 const MAX_STEPS = 120;
@@ -21,32 +22,6 @@ function findBuilding(world: GameWorld, type: string): Building {
   }
 
   return building;
-}
-
-function isAreaFree(world: GameWorld, x: number, y: number, width: number, height: number): boolean {
-  for (let dy = 0; dy < height; dy += 1) {
-    for (let dx = 0; dx < width; dx += 1) {
-      if (!world.getMap().isFree(x + dx, y + dy)) {
-        return false;
-      }
-    }
-  }
-
-  return true;
-}
-
-function findFreeSpot(world: GameWorld, width: number, height: number): Point {
-  const zone = world.getMap().getStartZoneBounds();
-
-  for (let y = zone.y; y < zone.y + zone.height - height + 1; y += 1) {
-    for (let x = zone.x; x < zone.x + zone.width - width + 1; x += 1) {
-      if (isAreaFree(world, x, y, width, height)) {
-        return new Point(x, y);
-      }
-    }
-  }
-
-  throw new Error("нет свободного места");
 }
 
 function plannedWarehouse(world: GameWorld): ConstructionTask {
@@ -336,7 +311,6 @@ test("построенный склад появляется в сети", funct
   world.getQueue().add(task);
 
   world.dispatchTasks();
-  const builder = world.getBuilders().find((candidate) => candidate.isBusy())!;
   expect(advanceBuilders(world, () => task.isComplete())).toBe(true);
   world.tickBuilders(STEP_MS);
 

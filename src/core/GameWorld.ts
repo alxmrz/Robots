@@ -7,14 +7,13 @@ import BuildingPlacement from "@app/buildings/BuildingPlacement";
 import MineProduction from "@app/buildings/MineProduction";
 import ConstructionQueue from "@app/construction/ConstructionQueue";
 import DebugDirector from "@app/construction/DebugDirector";
-import ConstructionTask from "@app/construction/ConstructionTask";
+import type ConstructionTask from "@app/construction/ConstructionTask";
 import RoadPlanner from "@app/construction/RoadPlanner";
 import WarehouseNetwork from "@app/economy/WarehouseNetwork";
-import ResourceStore from "@app/economy/ResourceStore";
-import type { BuildingCost } from "@app/buildings/BuildingDefinition";
+import type ResourceStore from "@app/economy/ResourceStore";
 import { costTypes } from "@app/buildings/BuildingDefinition";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
-import Unit from "@app/units/Unit";
+import type Unit from "@app/units/Unit";
 import Builder from "@app/units/Builder";
 import Truck from "@app/units/Truck";
 import type { TruckCargo, TruckJob } from "@app/units/Truck";
@@ -35,7 +34,6 @@ import type { UnitType } from "@app/units/Unit";
 import type { SupplySource } from "@app/logistics/Dispatcher";
 
 const UNIT_SPAWN_OFFSET = 3;
-const DEFAULT_TRAVEL_MULTIPLIER = 1;
 const ROAD_BUILDING_TYPE = "road";
 const NEIGHBOR_OFFSETS: [number, number][] = [
   [-1, 0],
@@ -84,7 +82,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
 
   private storePicker: StorePicker;
 
-  constructor(map: WorldMap) {
+  public constructor(map: WorldMap) {
     this.map = map;
     this.store = new WarehouseNetwork();
     this.registry = new BuildingRegistry();
@@ -105,22 +103,22 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     this.createStartScene();
   }
 
-  createStartScene(): void {
+  private createStartScene(): void {
     this.placeStartingBuildings();
     this.seedStore();
     this.spawnStartingUnits();
   }
 
-  seedStore(): void {
+  private seedStore(): void {
     this.store.getStores().forEach((store) => this.seedStoreWithStarting(store));
   }
 
-  seedStoreWithStarting(store: ResourceStore): void {
+  private seedStoreWithStarting(store: ResourceStore): void {
     store.add("stone", gameConfig.resources.starting.stone);
     store.add("steel", gameConfig.resources.starting.steel);
   }
 
-  placeStartingBuildings(): void {
+  private placeStartingBuildings(): void {
     const hqOrigin = this.startOrigin("hq");
 
     this.addActiveBuilding("hq", hqOrigin);
@@ -130,7 +128,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     );
   }
 
-  startOrigin(type: BuildingType): Point {
+  private startOrigin(type: BuildingType): Point {
     const zone = this.map.getStartZoneBounds();
     const definition = this.registry.get(type);
     const x = zone.x + Math.floor((zone.width - definition.getWidth()) / 2);
@@ -139,7 +137,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     return new Point(x, y);
   }
 
-  addActiveBuilding(type: BuildingType, origin: Point): Building {
+  public addActiveBuilding(type: BuildingType, origin: Point): Building {
     const building = new Building(
       this.registry.get(type),
       origin.getX(),
@@ -152,7 +150,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     return building;
   }
 
-  spawnStartingUnits(): void {
+  private spawnStartingUnits(): void {
     const hqOrigin = this.startOrigin("hq");
     const spot = new Point(hqOrigin.getX(), hqOrigin.getY() + UNIT_SPAWN_OFFSET);
 
@@ -160,7 +158,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     this.spawnTrucks(spot);
   }
 
-  spawnBuilders(spot: Point): void {
+  private spawnBuilders(spot: Point): void {
     for (let index = 0; index < gameConfig.units.starting.builder; index += 1) {
       const builder = new Builder(this.map, spot);
       this.builders.push(builder);
@@ -168,7 +166,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     }
   }
 
-  spawnTrucks(spot: Point): void {
+  private spawnTrucks(spot: Point): void {
     for (let index = 0; index < gameConfig.units.starting.truck; index += 1) {
       const truck = new Truck(this.map, spot);
       this.trucks.push(truck);
@@ -176,7 +174,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     }
   }
 
-  update(elapsedMs: number): void {
+  public update(elapsedMs: number): void {
     if (elapsedMs <= 0) {
       return;
     }
@@ -192,11 +190,11 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     this.tickProduction(elapsedMs);
   }
 
-  syncRequests(): void {
+  public syncRequests(): void {
     this.queue.list().forEach((task) => this.ensureTaskRequests(task));
   }
 
-  ensureTaskRequests(task: ConstructionTask): void {
+  private ensureTaskRequests(task: ConstructionTask): void {
     costTypes(task.getCost()).forEach((type) => {
       const remaining = task.getRemaining(type);
 
@@ -206,15 +204,15 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     });
   }
 
-  dispatchTasks(): void {
+  public dispatchTasks(): void {
     this.freeBuilders().forEach((builder) => this.dispatchTo(builder));
   }
 
-  freeBuilders(): Builder[] {
+  private freeBuilders(): Builder[] {
     return this.builders.filter((builder) => !builder.isBusy());
   }
 
-  dispatchTo(builder: Builder): void {
+  private dispatchTo(builder: Builder): void {
     const task = this.queue.nextReady();
 
     if (task) {
@@ -222,7 +220,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     }
   }
 
-  tryDispatch(builder: Builder, task: ConstructionTask): void {
+  private tryDispatch(builder: Builder, task: ConstructionTask): void {
     const approach = this.findApproach(task.getBuilding());
 
     if (!approach) {
@@ -233,7 +231,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     this.dispatchPath(builder, task, approach);
   }
 
-  dispatchPath(builder: Builder, task: ConstructionTask, approach: Point): void {
+  private dispatchPath(builder: Builder, task: ConstructionTask, approach: Point): void {
     const path = this.pathFinder.findPath(builder.getPosition(), approach);
 
     if (!path) {
@@ -245,20 +243,20 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     this.startTask(builder, task, path.path);
   }
 
-  startTask(builder: Builder, task: ConstructionTask, path: Point[]): void {
+  private startTask(builder: Builder, task: ConstructionTask, path: Point[]): void {
     builder.assignTask(task);
     builder.setPath(path);
   }
 
-  returnTask(task: ConstructionTask): void {
+  private returnTask(task: ConstructionTask): void {
     this.queue.add(task);
   }
 
-  tickBuilders(elapsedMs: number): void {
+  public tickBuilders(elapsedMs: number): void {
     this.builders.forEach((builder) => this.tickBuilder(builder, elapsedMs));
   }
 
-  tickBuilder(builder: Builder, elapsedMs: number): void {
+  private tickBuilder(builder: Builder, elapsedMs: number): void {
     const task = builder.getTask();
 
     if (!task) {
@@ -269,7 +267,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     this.advanceTask(builder, task, elapsedMs);
   }
 
-  advanceTask(builder: Builder, task: ConstructionTask, elapsedMs: number): void {
+  private advanceTask(builder: Builder, task: ConstructionTask, elapsedMs: number): void {
     if (!builder.hasArrived()) {
       builder.update(elapsedMs);
       return;
@@ -278,7 +276,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     this.workOnTask(builder, task, elapsedMs);
   }
 
-  workOnTask(builder: Builder, task: ConstructionTask, elapsedMs: number): void {
+  public workOnTask(builder: Builder, task: ConstructionTask, elapsedMs: number): void {
     builder.startWork();
     this.markUnderConstruction(task);
     task.addProgress(elapsedMs);
@@ -288,13 +286,13 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     }
   }
 
-  markUnderConstruction(task: ConstructionTask): void {
+  private markUnderConstruction(task: ConstructionTask): void {
     if (task.getKind() === "build") {
       task.getBuilding().setState("under_construction");
     }
   }
 
-  completeTask(builder: Builder, task: ConstructionTask): void {
+  private completeTask(builder: Builder, task: ConstructionTask): void {
     task.complete();
     this.map.applyBuildingPassage(task.getBuilding());
     this.requests.removeFor(task);
@@ -302,22 +300,22 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     builder.clearTask();
   }
 
-  tickTrucks(elapsedMs: number): void {
+  private tickTrucks(elapsedMs: number): void {
     this.trucks.forEach((truck) => truck.update(elapsedMs));
   }
 
-  settleDelivery(truck: Truck): boolean {
+  public settleDelivery(truck: Truck): boolean {
     const job = truck.getJob();
     const cargo = truck.getCargo();
 
     return job && cargo ? this.settleJob(job, cargo) : false;
   }
 
-  settleJob(job: TruckJob, cargo: TruckCargo): boolean {
-    return job.request ? this.deliverToTask(job, cargo) : this.deliverToStore(job, cargo);
+  private settleJob(job: TruckJob, cargo: TruckCargo): boolean {
+    return job.request ? this.deliverToTask(job, cargo, job.request) : this.deliverToStore(job, cargo);
   }
 
-  deliverToTask(job: TruckJob, cargo: TruckCargo): boolean {
+  private deliverToTask(job: TruckJob, cargo: TruckCargo, request: LogisticsRequest): boolean {
     const task = this.resolveTaskFor(job.target);
 
     if (!task) {
@@ -326,12 +324,12 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
 
     const accepted = task.deliver(cargo.type, cargo.amount);
 
-    this.settleRequest(job.request!, accepted);
+    this.settleRequest(request, accepted);
 
     return accepted > 0;
   }
 
-  settleRequest(request: LogisticsRequest, accepted: number): void {
+  private settleRequest(request: LogisticsRequest, accepted: number): void {
     request.deliver(accepted);
 
     if (request.getRemaining() === 0) {
@@ -339,21 +337,21 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     }
   }
 
-  deliverToStore(job: TruckJob, cargo: TruckCargo): boolean {
+  private deliverToStore(job: TruckJob, cargo: TruckCargo): boolean {
     return this.addTo(job.target, cargo) || this.addToAny(cargo);
   }
 
-  addTo(building: Building, cargo: TruckCargo): boolean {
+  private addTo(building: Building, cargo: TruckCargo): boolean {
     return this.store.getStore(building)?.add(cargo.type, cargo.amount) ?? false;
   }
 
-  addToAny(cargo: TruckCargo): boolean {
+  private addToAny(cargo: TruckCargo): boolean {
     return this.store
       .getWarehouses()
       .some((building) => this.addTo(building, cargo));
   }
 
-  resolveTaskFor(building: Building): ConstructionTask | null {
+  private resolveTaskFor(building: Building): ConstructionTask | null {
     const assigned = this.builders
       .map((builder) => builder.getTask())
       .find((task) => task?.getBuilding() === building);
@@ -361,17 +359,17 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     return assigned ?? this.queue.list().find((task) => task.getBuilding() === building) ?? null;
   }
 
-  trackWarehouse(building: Building): void {
+  private trackWarehouse(building: Building): void {
     if (this.isWarehouse(building) && !this.store.hasStore(building)) {
       this.store.addWarehouse(building);
     }
   }
 
-  isWarehouse(building: Building): boolean {
+  private isWarehouse(building: Building): boolean {
     return building.getType() === "warehouse";
   }
 
-  syncMines(): void {
+  public syncMines(): void {
     this.map
       .getBuildings()
       .filter((building) => building.getType() === "mine")
@@ -379,13 +377,13 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
       .forEach((building) => this.trackMine(building));
   }
 
-  trackMine(building: Building): void {
+  private trackMine(building: Building): void {
     if (!this.isMineTracked(building)) {
       this.trackDeposit(building);
     }
   }
 
-  trackDeposit(building: Building): void {
+  private trackDeposit(building: Building): void {
     const deposit = this.map.getDepositAt(building.getX(), building.getY());
 
     if (deposit) {
@@ -393,15 +391,15 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     }
   }
 
-  isMineTracked(building: Building): boolean {
+  private isMineTracked(building: Building): boolean {
     return this.mines.some((mine) => mine.getBuilding() === building);
   }
 
-  tickMines(elapsedMs: number): void {
+  public tickMines(elapsedMs: number): void {
     this.mines.forEach((mine) => mine.update(elapsedMs));
   }
 
-  findApproach(building: Building): Point | null {
+  public findApproach(building: Building): Point | null {
     const cells = building.getCells();
 
     for (const cell of cells) {
@@ -414,7 +412,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     return null;
   }
 
-  approachFor(cell: Point): Point | null {
+  private approachFor(cell: Point): Point | null {
     for (const [dx, dy] of NEIGHBOR_OFFSETS) {
       const x = cell.getX() + dx;
       const y = cell.getY() + dy;
@@ -426,68 +424,68 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     return null;
   }
 
-  getMap(): WorldMap {
+  public getMap(): WorldMap {
     return this.map;
   }
 
-  planRoadTo(building: Building): void {
+  public planRoadTo(building: Building): void {
     this.roadPlanner.plan(this.map, this.queue, building);
   }
 
-  recordPath(path: Point[]): void {
+  public recordPath(path: Point[]): void {
     this.lastPath = {
       cells: path.map((cell) => new Point(cell.getX(), cell.getY())),
       roadFlags: path.map((cell) => this.isRoadCell(cell)),
     };
   }
 
-  isRoadCell(cell: Point): boolean {
+  private isRoadCell(cell: Point): boolean {
     const building = this.map.getBuildingAt(cell.getX(), cell.getY());
 
     return building !== null && building.getType() === ROAD_BUILDING_TYPE;
   }
 
-  getLastPath(): PathTrace | null {
+  public getLastPath(): PathTrace | null {
     return this.lastPath;
   }
 
-  getPathFinder(): PathFinder {
+  public getPathFinder(): PathFinder {
     return this.pathFinder;
   }
 
-  getStore(): WarehouseNetwork {
+  public getStore(): WarehouseNetwork {
     return this.store;
   }
 
-  getWarehouses(): WarehouseNetwork {
+  public getWarehouses(): WarehouseNetwork {
     return this.store;
   }
 
-  getStoreInfo(building: Building): ResourceStoreInfo | null {
+  public getStoreInfo(building: Building): ResourceStoreInfo | null {
     return this.store.getStoreInfo(building);
   }
 
-  getQueue(): ConstructionQueue {
+  public getQueue(): ConstructionQueue {
     return this.queue;
   }
 
-  getRegistry(): BuildingRegistry {
+  public getRegistry(): BuildingRegistry {
     return this.registry;
   }
 
-  getBuildings(): Building[] {
+  public getBuildings(): Building[] {
     return this.map.getBuildings();
   }
 
-  getUnits(): Unit[] {
+  public getUnits(): Unit[] {
     return this.units.slice();
   }
 
-  getUnitAt(x: number, y: number): Unit | null {
+  public getUnitAt(x: number, y: number): Unit | null {
     return this.units.find((unit) => unit.getPosition().equals(new Point(x, y))) ?? null;
   }
 
-  getBuilders(): Builder[] {
+  public getBuilders(): Builder[] {
     return this.builders.slice();
   }
 
@@ -577,19 +575,19 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     this.units.push(truck);
   }
 
-  getMines(): MineProduction[] {
+  public getMines(): MineProduction[] {
     return this.mines.slice();
   }
 
-  getTrucks(): Truck[] {
+  public getTrucks(): Truck[] {
     return this.trucks.slice();
   }
 
-  getRequests(): RequestQueue {
+  public getRequests(): RequestQueue {
     return this.requests;
   }
 
-  getDispatcher(): Dispatcher {
+  public getDispatcher(): Dispatcher {
     return this.dispatcher;
   }
 }
