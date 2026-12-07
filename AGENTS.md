@@ -92,6 +92,10 @@
   `WarehouseNetwork.ts` (отдельный запас на каждый склад; выбор источника и приёмника
   делает `Dispatcher`) и `StorePicker.ts` (план списания сметы по сети складов, атомарное
   применение).
+- `src/energy/` — энергосеть: `PowerInfo.ts` (снимок баланса, зона ЛЭП, потребитель),
+  `PowerPlant.ts` (таймер топлива АЭС), `HqBattery.ts` (заряд и разряд штаба),
+  `PowerAllocator.ts` (раздача по приоритету) и `PowerNetwork.ts` (топология узлов и
+  проводов, баланс, отдача питания).
 - `src/production/` — производство: `ProductionOrder.ts` (заказ, ключи, снимок
   `ProductionInfo`), `OrderCatalog.ts` (числа заказа из `production.recipes`/`units.costs`),
   `FactoryProgram.ts` (FIFO заказов), `Producer.ts` (общий цикл: входы на старте, прогресс,
