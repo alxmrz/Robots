@@ -11,6 +11,8 @@
 - Сцена — `src/scene/Level.ts`; A* — доменный `src/pathfinding/PathFinder.ts` (без Phaser).
 - SFC собираются `vue-loader` 17 с `@vue/compiler-sfc`; компоненты написаны на Composition
   API (`<script setup lang="ts">`).
+- ESLint 10 (flat config `eslint.config.mjs`): `typescript-eslint`, `eslint-plugin-vue`,
+  `eslint-plugin-jest`.
 - Источник истины по командам — `package.json` (секции `scripts` и `jest`).
 
 ## 2. Команды
@@ -18,11 +20,13 @@
 - Запуск: `npm start` (раздаёт `dist/`); сначала нужен `npm run build`.
 - Проверка типов: `npm run typecheck` (`vue-tsc --noEmit`); наблюдение —
   `npm run typecheck:watch`.
-- Сборка: `npm run build` (сначала `typecheck`).
-- Тесты: `npm run tests` (сначала `typecheck`).
+- Сборка: `npm run build` (сначала `typecheck` и `lint`).
+- Тесты: `npm run tests` (сначала `typecheck` и `lint`).
+- Линтер: `npm run lint` (`eslint .`); автоисправления — `npm run lint:fix`.
+  Встроен в `build`/`tests`/`tests-coverage`, поэтому `make tests` не обойти.
 - Один тест: `npx jest tests/unit/tools/PriorityQueue.test.ts` (или `npm run tests -- <path>`;
-  прямой `npx jest` минует проверку типов).
-- Обёртка: `make init|up|build|tests|tests-unit|tests-coverage` (`Makefile`).
+  прямой `npx jest` минует проверку типов и линтер).
+- Обёртка: `make init|up|build|tests|tests-unit|tests-coverage|lint|lint-fix` (`Makefile`).
 
 Обновляйте этот раздел, когда меняются команды запуска.
 
@@ -30,9 +34,14 @@
 
 - Общие правила написания кода — `.agents/rules/alxmrz_kit_general_rules.md`. Подключены в
   `instructions[]` файла `opencode.json`; здесь они не повторяются.
-- Локальные правила проекта — `.agents/rules/project_rules.md` (тоже подключены в
-  `instructions[]`). Сюда пишем то, что специфично для этого проекта; файл `agent-kit` не
-  перезаписывает.
+- **Приоритет правил.** Правила языка и тестов
+  (`.agents/rules/alxmrz_kit_typescript_rules.md`, `.agents/rules/alxmrz_kit_testing_rules.md`)
+  важнее правила «следуй стилю окружающего кода» из `general_rules`. Если окружающий код
+  противоречит правилу (например, у методов нет модификаторов доступа) — это дефект кода,
+  а не образец для копирования: правится код, а не правило. Линтер (`npm run lint`) — тот же
+  контракт в исполняемом виде; его замечания обязательны к исправлению.
+- Работа после правок: запустить `npm run lint` и устранить замечания исправлением кода.
+  `eslint-disable` и ослабление правил в `eslint.config.mjs` — не способ закрыть замечание.
 - Правила написания артефактов (`proposal.md`, `spec.md`, `design.md`, `tasks.md`) —
   скилл `alxmrz_kit_spec-authoring`. Загружайте перед работой над спекой.
 - Формат артефактов задаёт локальная схема `openspec/schemas/mvp/` плюс `rules:` в
@@ -53,7 +62,7 @@
   `expect(obj.getPoint()).toBe(obj.point)` — тавтология, такой тест не ловит ошибку в
   геттере. Задавай ожидание независимо: через конструктор или сеттер
   (`new Point(15, 25)` / `point.setX(5)`), а ссылки на объекты прокидывай снаружи и
-  сравнивай с этим же внешним экземпляром. Подробнее — `.agents/rules/project_rules.md`.
+  сравнивай с этим же внешним экземпляром. Подробнее — `.agents/rules/alxmrz_kit_testing_rules.md`.
 
 ## 4. Layout / wiring
 
@@ -148,6 +157,16 @@
   принимает сам элемент, а не строку-id); `onBeforeUnmount` вызывает `game.destroy(true)`.
 - Точка ветвления в методе — максимум одна (правило проекта): в `Level` ветки кликов и
   движения вынесены в `handlePointerDown`-хелперы, а не лежат в одном методе.
+- ESLint 10 (flat config `eslint.config.mjs`) требует Node ≥ 22.13. `.vue` разбирает
+  `vue-eslint-parser` с `@typescript-eslint/parser` внутри; `tests/fixtures/` исключены
+  целиком, потому что `type-error.ts` там битый намеренно.
+- `@typescript-eslint/explicit-member-accessibility` — `error`: у каждого члена класса
+  обязателен `public`/`private`/`protected`. `complexity` — `error`, max 3. `no-console`,
+  `no-explicit-any`, `consistent-type-imports` — `error`; `no-non-null-assertion` — `warn`.
+- `tests/unit/main.test.ts` использует `require()` внутри `jest.mock`, чтобы проверить
+  точку входа: для этого файла `@typescript-eslint/no-require-imports` выключен.
+- Конфиги webpack/babel (`*.config.js`, CommonJS) проверяются отдельным блоком с
+  `globals.node` и выключенным `no-require-imports`.
 
 ## Происхождение файлов
 

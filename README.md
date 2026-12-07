@@ -17,13 +17,15 @@ Also you can watch the demo here: http://i98535xh.bget.ru/robots/ (not always cu
 
 1. `npm install`
 2. `npm run typecheck` — проверить типы (`vue-tsc --noEmit`); `npm run typecheck:watch` — в режиме наблюдения.
-3. `npm run build` — проверить типы и собрать бандл в `dist/`.
-4. `npm run tests` — проверить типы и запустить unit-тесты (Jest).
-5. `npm start` — поднять `dist/` локально.
-6. Open `dist/index.html` (или адрес из `npm start`).
+3. `npm run lint` — проверить код ESLint (`eslint .`); `npm run lint:fix` — применить автоисправления.
+4. `npm run build` — проверить типы, прогнать линтер и собрать бандл в `dist/`.
+5. `npm run tests` — проверить типы, прогнать линтер и запустить unit-тесты (Jest).
+6. `npm start` — поднять `dist/` локально.
+7. Open `dist/index.html` (или адрес из `npm start`).
 
-`build`, `tests` и `tests-coverage` сначала запускают `typecheck`: Babel удаляет типы,
-но не проверяет их, поэтому без явной проверки типовая ошибка прошла бы в бандл.
+`build`, `tests` и `tests-coverage` сначала запускают `typecheck` и `lint`: Babel удаляет
+типы, но не проверяет их, поэтому без явной проверки типовая ошибка прошла бы в бандл,
+а замечания линтера — в коммит.
 
 ### Makefile
 
@@ -31,5 +33,7 @@ Also you can watch the demo here: http://i98535xh.bget.ru/robots/ (not always cu
 - `make up` — запустить проект.
 - `make build` — собрать проект.
 - `make tests` — все тесты.
-- `make tests-unit` — только модульные тесты (с проверкой типов).
+- `make tests-unit` — только модульные тесты (с проверкой типов и линтером).
 - `make tests-coverage` — тесты с отчётом о покрытии (`coverage/`).
+- `make lint` — проверить код линтером.
+- `make lint-fix` — применить автоисправления линтера.
