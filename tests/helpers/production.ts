@@ -15,6 +15,7 @@ export interface StubWorld extends ProductionWorld {
   stock: ResourceStore;
   spawned: SpawnedUnit[];
   limitReached: boolean;
+  powered: boolean;
   exitCell: Point | null;
   takeCalls: ResourceStoreSnapshot[];
 }
@@ -22,6 +23,7 @@ export interface StubWorld extends ProductionWorld {
 export function makeStubWorld(options: {
   stock?: Partial<Record<ResourceType, number>>;
   limitReached?: boolean;
+  powered?: boolean;
   exitCell?: Point | null;
 } = {}): StubWorld {
   const stock = seedStock(options.stock);
@@ -29,6 +31,7 @@ export function makeStubWorld(options: {
     stock,
     spawned: [],
     limitReached: options.limitReached ?? false,
+    powered: isPoweredOption(options.powered),
     exitCell: resolveExitCell(options.exitCell),
     takeCalls: [],
     hasInputs: (inputs: ResourceStoreSnapshot) => hasAmounts(stock, inputs),
@@ -36,12 +39,19 @@ export function makeStubWorld(options: {
       takeInputs(stub, inputs),
     canSpawnUnit: () => !stub.limitReached,
     spawnCellFor: () => stub.exitCell,
-    spawnUnit: (type: UnitType, cell: Point) => {
-      stub.spawned.push({ type, cell });
-    },
+    spawnUnit: (type: UnitType, cell: Point) => addSpawned(stub, type, cell),
+    isPowered: () => stub.powered,
   };
 
   return stub;
+}
+
+function isPoweredOption(powered: boolean | undefined): boolean {
+  return powered ?? true;
+}
+
+function addSpawned(stub: StubWorld, type: UnitType, cell: Point): void {
+  stub.spawned.push({ type, cell });
 }
 
 function seedStock(stock: Partial<Record<ResourceType, number>> | undefined): ResourceStore {

@@ -299,3 +299,61 @@ test("отказ мира при списании входа — цикл не �
   expect(factory.getInfo().current).toBe("");
   expect(factory.getProgram().size()).toBe(1);
 });
+
+test("завод без питания не стартует", function () {
+  const world = makeStubWorld({ stock: { iron_ore: 5 }, powered: false });
+  const factory = makeFactory(world);
+  factory.addOrder("steel");
+
+  factory.update(STEEL_MS);
+
+  expect(world.stock.getAmount("iron_ore")).toBe(5);
+  expect(world.takeCalls).toHaveLength(0);
+  expect(factory.getInfo().current).toBe("");
+  expect(factory.getProgram().size()).toBe(1);
+});
+
+test("питание пропало посреди цикла", function () {
+  const world = makeStubWorld({ stock: { iron_ore: 5 } });
+  const factory = makeFactory(world);
+  factory.addOrder("steel");
+  factory.update(1);
+
+  world.powered = false;
+  factory.update(1);
+
+  expect(factory.getInfo().current).toBe("");
+  expect(factory.getInfo().progress).toBe(0);
+  expect(factory.getProgram().size()).toBe(1);
+});
+
+test("входы не списываются повторно", function () {
+  const world = makeStubWorld({ stock: { iron_ore: 10 } });
+  const factory = makeFactory(world);
+  factory.addOrder("steel");
+  factory.update(1);
+
+  world.powered = false;
+  factory.update(1);
+
+  world.powered = true;
+  factory.update(1);
+
+  expect(world.stock.getAmount("iron_ore")).toBe(8);
+  expect(world.takeCalls).toHaveLength(1);
+  expect(factory.getInfo().current).toBe("сталь");
+});
+
+test("заказ остаётся первым после сброса", function () {
+  const world = makeStubWorld({ stock: { iron_ore: 4, copper_ore: 2 } });
+  const factory = makeFactory(world);
+  factory.addOrder("steel");
+  factory.addOrder("wire");
+  factory.update(1);
+
+  world.powered = false;
+  factory.update(1);
+
+  expect(factory.getProgram().list()[0]!.key).toBe("steel");
+  expect(factory.getProgram().list()[1]!.key).toBe("wire");
+});

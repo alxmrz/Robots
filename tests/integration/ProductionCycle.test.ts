@@ -4,6 +4,7 @@ import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
 import ConstructionTask from "@app/construction/ConstructionTask";
+import { powerEveryBuilding } from "../helpers/power";
 
 const TICK_MS = 100;
 const MAX_TICKS = 8000;
@@ -16,6 +17,7 @@ function makeWorld(): GameWorld {
   const world = new GameWorld(new WorldMap());
 
   disableDirector(world);
+  powerEveryBuilding(world);
 
   return world;
 }

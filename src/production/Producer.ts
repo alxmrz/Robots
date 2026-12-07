@@ -26,6 +26,7 @@ export interface ProductionWorld {
   canSpawnUnit(): boolean;
   spawnCellFor(building: Building): Point | null;
   spawnUnit(type: UnitType, cell: Point): void;
+  isPowered(building: Building): boolean;
 }
 
 /**
@@ -45,6 +46,8 @@ export default abstract class Producer {
 
   protected current: ProductionOrder | null;
 
+  private stalled: boolean;
+
   protected world: ProductionWorld;
 
   public constructor(building: Building, world: ProductionWorld, bufferCapacity: number) {
@@ -53,16 +56,36 @@ export default abstract class Producer {
     this.buffer = new ResourceStore(bufferCapacity);
     this.elapsedMs = ZERO;
     this.current = null;
+    this.stalled = false;
   }
 
   public update(elapsedMs: number): void {
-    if (this.canAdvance(elapsedMs)) {
+    if (this.isTicking(elapsedMs)) {
       this.advance(elapsedMs);
+      return;
+    }
+
+    this.resetIfUnpowered();
+  }
+
+  private isTicking(elapsedMs: number): boolean {
+    return this.isActive() && elapsedMs > ZERO && this.isPowered();
+  }
+
+  private isPowered(): boolean {
+    return this.world.isPowered(this.building);
+  }
+
+  private resetIfUnpowered(): void {
+    if (this.canReset()) {
+      this.stalled = true;
+      this.current = null;
+      this.elapsedMs = ZERO;
     }
   }
 
-  private canAdvance(elapsedMs: number): boolean {
-    return this.isActive() && elapsedMs > ZERO;
+  private canReset(): boolean {
+    return this.current !== null && this.isActive() && !this.isPowered();
   }
 
   private advance(elapsedMs: number): void {
@@ -82,21 +105,33 @@ export default abstract class Producer {
   }
 
   private startNextCycle(elapsedMs: number): void {
-    const order = this.startableOrder();
-
-    if (order) {
-      this.beginCycle(order, elapsedMs);
-    }
-  }
-
-  private startableOrder(): ProductionOrder | null {
     const order = this.nextOrder();
 
-    return order ? this.startable(order) : null;
+    if (!order) {
+      return;
+    }
+
+    this.resumeOrStart(order, elapsedMs);
   }
 
-  private startable(order: ProductionOrder): ProductionOrder | null {
-    return this.canStart(order) ? order : null;
+  private resumeOrStart(order: ProductionOrder, elapsedMs: number): void {
+    if (this.stalled) {
+      this.restartCycle(order, elapsedMs);
+      return;
+    }
+
+    this.beginCycleIfReady(order, elapsedMs);
+  }
+
+  private restartCycle(order: ProductionOrder, elapsedMs: number): void {
+    this.stalled = false;
+    this.startCycle(order, elapsedMs);
+  }
+
+  private beginCycleIfReady(order: ProductionOrder, elapsedMs: number): void {
+    if (this.canStart(order)) {
+      this.beginCycle(order, elapsedMs);
+    }
   }
 
   private canStart(order: ProductionOrder): boolean {
@@ -142,6 +177,11 @@ export default abstract class Producer {
     this.finishRecipe(order);
   }
 
+  private finishRecipe(order: ProductionOrder): void {
+    outputEntries(order).forEach(([type, amount]) => this.buffer.add(type, amount));
+    this.completeCycle(order);
+  }
+
   private finishUnit(order: UnitOrder): void {
     const cell = this.freeExitCell();
 
@@ -153,11 +193,6 @@ export default abstract class Producer {
 
   private freeExitCell(): Point | null {
     return this.world.canSpawnUnit() ? this.world.spawnCellFor(this.building) : null;
-  }
-
-  private finishRecipe(order: ProductionOrder): void {
-    outputEntries(order).forEach(([type, amount]) => this.buffer.add(type, amount));
-    this.completeCycle(order);
   }
 
   private completeCycle(order: ProductionOrder): void {

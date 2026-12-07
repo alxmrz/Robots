@@ -82,3 +82,14 @@ test("цикл повторяется без программы", function () {
 
   expect(converter.getBuffer().getAmount("fuel")).toBe(3);
 });
+
+test("преобразователь без питания стоит", function () {
+  const world = makeStubWorld({ stock: { uranium_ore: 4 }, powered: false });
+  const converter = makeConverterWith(world);
+
+  converter.update(FUEL_MS);
+
+  expect(world.stock.getAmount("uranium_ore")).toBe(4);
+  expect(converter.getBuffer().getAmount("fuel")).toBe(0);
+  expect(world.takeCalls).toHaveLength(0);
+});

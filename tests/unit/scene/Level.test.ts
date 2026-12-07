@@ -211,7 +211,12 @@ test("клик по зданию выбирает его", function () {
   expect(info.building.type).toBe("hq");
   expect(info.building.state).toBe("active");
   expect(info.building.hp).toBe(info.building.maxHp);
-  expect(handler).toHaveBeenLastCalledWith({ kind: "building", building: info.building, production: null });
+  expect(handler).toHaveBeenLastCalledWith({
+      kind: "building",
+      building: info.building,
+      production: null,
+      powered: null,
+    });
 });
 
 test("клик по зданию после месторождения переключает выбор", function () {
@@ -338,7 +343,10 @@ test("клик по складу отдаёт снимок его запасов
   const info = level.getStoreInfo()!;
   expect(handler).toHaveBeenLastCalledWith(info);
   expect(info.used).toBe(
-    gameConfig.resources.starting.stone + gameConfig.resources.starting.steel
+    gameConfig.resources.starting.stone +
+      gameConfig.resources.starting.steel +
+      gameConfig.resources.starting.wire +
+      gameConfig.resources.starting.fuel
   );
   expect(info.amounts.stone).toBe(gameConfig.resources.starting.stone);
 });
@@ -664,4 +672,91 @@ test("рудник без производства", function () {
 
   const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
   expect(info.production).toBeNull();
+});
+
+test("карточка здания с питанием", function () {
+  const level = createLevel();
+  level.create();
+  const world = level.requireWorld();
+  const hq = world.getBuildings().find((building) => building.getType() === "hq")!;
+  const x = hq.getX() + hq.getWidth() + 1;
+  const y = hq.getY();
+  world.addActiveBuilding("powerPlant", new Point(x + 1, y));
+  world.addActiveBuilding("powerLine", new Point(x, y));
+  world.addActiveBuilding("mine", new Point(x + 3, y));
+  world.tickPower(1000);
+
+  level.handlePointerDown(buildingCenterOf(level, "mine"));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
+  expect(info.powered).toBe(true);
+});
+
+test("здание без питания в карточке", function () {
+  const level = createLevel();
+  level.create();
+  const world = level.requireWorld();
+  const factory = world.addActiveBuilding("factory", new Point(30, 30));
+  world.tickPower(1000);
+
+  level.handlePointerDown(buildingCenterOf(level, "factory"));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
+  expect(factory.getDefinition().getConsumption()).toBeGreaterThan(0);
+  expect(info.powered).toBe(false);
+});
+
+test("не потребитель — питания нет в карточке", function () {
+  const level = createLevel();
+  level.create();
+  level.requireWorld().addActiveBuilding("powerLine", new Point(30, 30));
+  level.requireWorld().tickPower(1000);
+
+  level.handlePointerDown(buildingCenterOf(level, "powerLine"));
+
+  const info = level.getSelectionInfo() as Extract<SelectedInfo, { kind: "building" }>;
+  expect(info.powered).toBeNull();
+});
+
+test("баланс отдаётся обработчику при создании", function () {
+  const level = createLevel();
+  const handler = jest.fn();
+  level.setPowerChangeHandler(handler);
+
+  level.create();
+
+  expect(handler).toHaveBeenCalledTimes(1);
+  expect(handler.mock.calls[0]![0].batteryCapacity).toBe(gameConfig.energy.hqBatteryCapacity);
+});
+
+test("баланс обновляется на тике", function () {
+  const level = createLevel();
+  level.create();
+  const handler = jest.fn();
+  level.setPowerChangeHandler(handler);
+
+  level.update(0, 1000);
+
+  expect(handler).toHaveBeenCalledTimes(1);
+});
+
+test("снимок баланса без подписчика не падает", function () {
+  const level = createLevel();
+  level.create();
+
+  expect(() => level.notifyPower()).not.toThrow();
+});
+
+test("баланс без мира — null", function () {
+  const level = createLevel();
+
+  expect(level.getPowerInfo()).toBeNull();
+});
+
+test("сброс обработчика питания при выключении", function () {
+  const level = createLevel();
+  level.create();
+  level.setPowerChangeHandler(jest.fn());
+
+  expect(() => level.handleShutdown()).not.toThrow();
 });

@@ -7,7 +7,6 @@ import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
 import { makeBuilding } from "../../helpers/buildings";
-
 function makeDirector(): { director: DebugDirector; queue: ConstructionQueue; map: WorldMap } {
   const map = new WorldMap();
   const queue = new ConstructionQueue();
@@ -32,10 +31,11 @@ test("интервал ставит задачи", function () {
 
   director.update(gameConfig.director.intervalMs);
 
-  expect(queue.size()).toBe(3);
+  expect(queue.size()).toBe(4);
   expect(map.getBuildings().map((building) => building.getType()).sort()).toEqual([
     "converter",
     "factory",
+    "powerPlant",
     "warehouse",
   ]);
 });
@@ -78,8 +78,8 @@ test("рудник без месторождения не ставится", fun
   director.update(gameConfig.director.intervalMs);
 
   const types = map.getBuildings().map((building) => building.getType());
-  expect(types).toEqual(["warehouse", "factory", "converter"]);
-  expect(queue.size()).toBe(3);
+  expect(types).toEqual(["warehouse", "factory", "converter", "powerPlant"]);
+  expect(queue.size()).toBe(4);
 });
 
 test("месторождение без свободного подхода пропускается", function () {
@@ -90,8 +90,8 @@ test("месторождение без свободного подхода пр
   director.update(gameConfig.director.intervalMs);
 
   const types = map.getBuildings().map((building) => building.getType());
-  expect(types).toEqual(["warehouse", "factory", "converter"]);
-  expect(queue.size()).toBe(3);
+  expect(types).toEqual(["warehouse", "factory", "converter", "powerPlant"]);
+  expect(queue.size()).toBe(4);
 });
 
 function occupyNeighbors(map: WorldMap, x: number, y: number): void {
@@ -257,4 +257,77 @@ test("рудники по ресурсам демо", function () {
 
   const mines = map.getBuildings().filter((building) => building.getType() === "mine");
   expect(mines).toHaveLength(3);
+});
+
+test("директор ставит АЭС и линию", function () {
+  const { director, map } = makeDirector();
+  map.addDeposit(new Deposit("iron_ore", 600, [new Point(20, 20)]));
+  map.addBuilding(makeBuilding("hq", 48, 48));
+
+  director.update(gameConfig.director.intervalMs);
+
+  const types = map.getBuildings().map((building) => building.getType());
+  expect(types).toContain("powerPlant");
+  expect(types.filter((type) => type === "powerLine").length).toBeGreaterThan(0);
+});
+
+test("директор тянет линию до рудника", function () {
+  const { director, map } = makeDirector();
+  map.addDeposit(new Deposit("iron_ore", 600, [new Point(40, 40)]));
+  map.addBuilding(makeBuilding("hq", 30, 40));
+
+  director.update(gameConfig.director.intervalMs);
+
+  const lines = map.getBuildings().filter((building) => building.getType() === "powerLine");
+  const mine = map.getBuildings().find((building) => building.getType() === "mine")!;
+  const near = lines.some((line) =>
+    line
+      .getCells()
+      .some((cell) =>
+        mine
+          .getCells()
+          .some(
+            (mineCell) =>
+              Math.hypot(cell.getX() - mineCell.getX(), cell.getY() - mineCell.getY()) <=
+              gameConfig.energy.powerLineRadius
+          )
+      )
+  );
+
+  expect(lines.length).toBeGreaterThan(0);
+  expect(near).toBe(true);
+});
+
+test("выключенные линии директор не тянет", function () {
+  const config = gameConfig.director as { powerLines: boolean };
+  const original = config.powerLines;
+  config.powerLines = false;
+
+  try {
+    const { director, map } = makeDirector();
+    map.addDeposit(new Deposit("iron_ore", 600, [new Point(40, 40)]));
+    director.update(gameConfig.director.intervalMs);
+
+    expect(
+      map.getBuildings().filter((building) => building.getType() === "powerLine")
+    ).toHaveLength(0);
+  } finally {
+    config.powerLines = original;
+  }
+});
+
+test("линия до рудника не планируется дважды", function () {
+  const { director, map } = makeDirector();
+  map.addDeposit(new Deposit("iron_ore", 600, [new Point(40, 40)]));
+  map.addBuilding(makeBuilding("hq", 30, 40));
+
+  director.update(gameConfig.director.intervalMs);
+  const linesAfterFirst = map
+    .getBuildings()
+    .filter((building) => building.getType() === "powerLine").length;
+  director.update(gameConfig.director.intervalMs);
+
+  expect(
+    map.getBuildings().filter((building) => building.getType() === "powerLine")
+  ).toHaveLength(linesAfterFirst);
 });

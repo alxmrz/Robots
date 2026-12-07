@@ -10,6 +10,7 @@ const DOMAIN_DIRECTORIES = [
   "construction",
   "core",
   "economy",
+  "energy",
   "libs",
   "logistics",
   "pathfinding",

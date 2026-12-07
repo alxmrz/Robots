@@ -17,6 +17,7 @@ import type Unit from "@app/units/Unit";
 import type { UnitInfo } from "@app/units/Unit";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
 import type { ProductionInfo } from "@app/production/ProductionOrder";
+import type { PowerInfo } from "@app/energy/PowerInfo";
 
 const PAUSE_KEY = " ";
 const SPEED_KEYS = gameConfig.clock.speeds.filter((speed) => speed > 0).map(String);
@@ -32,12 +33,18 @@ export type SelectedObject = Deposit | Building | Unit;
 
 export type SelectedInfo =
   | { kind: "deposit"; deposit: DepositInfo }
-  | { kind: "building"; building: BuildingInfo; production: ProductionInfo | null }
+  | {
+      kind: "building";
+      building: BuildingInfo;
+      production: ProductionInfo | null;
+      powered: boolean | null;
+    }
   | { kind: "unit"; unit: UnitInfo };
 
 export type SelectionChangeHandler = (info: SelectedInfo | null) => void;
 export type StoreChangeHandler = (info: ResourceStoreInfo | null) => void;
 export type SimulationChangeHandler = (info: SimulationInfo) => void;
+export type PowerChangeHandler = (info: PowerInfo) => void;
 
 export interface PointerLike {
   x: number;
@@ -74,6 +81,8 @@ export default class Level extends Phaser.Scene {
 
   private simulationChangeHandler: SimulationChangeHandler | null;
 
+  private powerChangeHandler: PowerChangeHandler | null;
+
   public constructor() {
     super();
     this.clock = new GameClock();
@@ -86,6 +95,7 @@ export default class Level extends Phaser.Scene {
     this.selectionChangeHandler = null;
     this.storeChangeHandler = null;
     this.simulationChangeHandler = null;
+    this.powerChangeHandler = null;
   }
 
   public create(): void {
@@ -93,6 +103,7 @@ export default class Level extends Phaser.Scene {
     this.createCamera();
     this.bindInput();
     this.notifyStore();
+    this.notifyPower();
   }
 
   private createWorld(): void {
@@ -176,6 +187,8 @@ export default class Level extends Phaser.Scene {
     this.world.update(elapsed);
     this.requireRenderer().refresh(this.world);
     this.notifyStore();
+    this.notifyPower();
+    this.notifySelection();
   }
 
   private panCamera(delta: number): void {
@@ -330,10 +343,17 @@ export default class Level extends Phaser.Scene {
         kind: "building",
         building: selection.getInfo(),
         production: this.requireWorld().getProductionInfo(selection),
+        powered: this.poweredState(selection),
       };
     }
 
     return { kind: "deposit", deposit: selection.getInfo() };
+  }
+
+  private poweredState(building: Building): boolean | null {
+    const consumption = building.getDefinition().getConsumption();
+
+    return consumption > 0 ? this.requireWorld().isPowered(building) : null;
   }
 
   private notifySelection(): void {
@@ -342,6 +362,26 @@ export default class Level extends Phaser.Scene {
     }
 
     this.selectionChangeHandler(this.getSelectionInfo());
+  }
+
+  public setPowerChangeHandler(handler: PowerChangeHandler | null): void {
+    this.powerChangeHandler = handler;
+  }
+
+  public getPowerInfo(): PowerInfo | null {
+    return this.world ? this.world.getPowerInfo() : null;
+  }
+
+  public notifyPower(): void {
+    if (!this.powerChangeHandler) {
+      return;
+    }
+
+    const info = this.getPowerInfo();
+
+    if (info) {
+      this.powerChangeHandler(info);
+    }
   }
 
   public setSimulationChangeHandler(handler: SimulationChangeHandler | null): void {
@@ -444,6 +484,7 @@ export default class Level extends Phaser.Scene {
     this.selectionChangeHandler = null;
     this.storeChangeHandler = null;
     this.simulationChangeHandler = null;
+    this.powerChangeHandler = null;
     this.cursors = null;
     this.clearSelectionHighlight();
   }

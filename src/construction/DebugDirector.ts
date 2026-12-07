@@ -3,6 +3,7 @@ import Point from "@app/core/Point";
 import Building from "@app/buildings/Building";
 import ConstructionTask from "@app/construction/ConstructionTask";
 import RoadPlanner from "@app/construction/RoadPlanner";
+import PowerLinePlanner from "@app/construction/PowerLinePlanner";
 import type ConstructionQueue from "@app/construction/ConstructionQueue";
 import type BuildingRegistry from "@app/buildings/BuildingRegistry";
 import type BuildingPlacement from "@app/buildings/BuildingPlacement";
@@ -22,6 +23,7 @@ const NEIGHBOR_OFFSETS: [number, number][] = [
 
 const MINE_TYPE: BuildingType = "mine";
 const FACTORY_TYPE: BuildingType = "factory";
+const POWER_LINE_TYPE: BuildingType = "powerLine";
 
 /**
  * Узкий контракт мира для демо-программы завода: директор не знает про производство,
@@ -49,6 +51,8 @@ export default class DebugDirector {
 
   private roadPlanner: RoadPlanner;
 
+  private powerLinePlanner: PowerLinePlanner;
+
   private world: ProgramWorld | null;
 
   private elapsedMs: number;
@@ -56,6 +60,8 @@ export default class DebugDirector {
   private placed: Set<string>;
 
   private programmed: Set<Building>;
+
+  private roadPending: Building[];
 
   public constructor(
     queue: ConstructionQueue,
@@ -69,10 +75,12 @@ export default class DebugDirector {
     this.placement = placement;
     this.registry = registry;
     this.roadPlanner = new RoadPlanner(registry);
+    this.powerLinePlanner = new PowerLinePlanner(registry);
     this.world = world;
     this.elapsedMs = 0;
     this.placed = new Set<string>();
     this.programmed = new Set<Building>();
+    this.roadPending = [];
   }
 
   public update(elapsedMs: number): void {
@@ -96,7 +104,14 @@ export default class DebugDirector {
   private enqueueNext(): void {
     this.directorBuildings().forEach((type) => this.enqueue(type));
     this.directorMining().forEach((resource) => this.enqueueMine(resource));
+    this.planPowerLines();
+    this.drainRoads();
     this.applyPrograms();
+  }
+
+  private drainRoads(): void {
+    this.roadPending.forEach((building) => this.planRoadTo(building));
+    this.roadPending = [];
   }
 
   private directorBuildings(): BuildingType[] {
@@ -152,8 +167,68 @@ export default class DebugDirector {
 
     this.map.addBuilding(building);
     this.queue.add(ConstructionTask.forBuild(definition, building));
-    this.roadPlanner.plan(this.map, this.queue, building);
+    this.roadPending.push(building);
     this.placed.add(key);
+  }
+
+  private planRoadTo(building: Building): void {
+    this.roadPlanner.plan(this.map, this.queue, building);
+  }
+
+  private planPowerLines(): void {
+    if (!gameConfig.director.powerLines) {
+      return;
+    }
+
+    const from = this.networkOrigin();
+
+    if (from) {
+      this.mineTargets().forEach((target) => this.planLineTo(from, target));
+    }
+  }
+
+  private networkOrigin(): Point | null {
+    const node = this.map
+      .getBuildings()
+      .find((building) => this.isNetworkNode(building));
+
+    return node ? new Point(node.getX(), node.getY()) : null;
+  }
+
+  private isNetworkNode(building: Building): boolean {
+    return building.getState() === "active" && building.getDefinition().isEnergySource();
+  }
+
+  private mineTargets(): Building[] {
+    return this.map
+      .getBuildings()
+      .filter((building) => building.getType() === MINE_TYPE)
+      .filter((building) => !this.hasLineNear(building));
+  }
+
+  private hasLineNear(building: Building): boolean {
+    return building.getCells().some((cell) => this.findLineAround(cell, gameConfig.energy.powerLineRadius));
+  }
+
+  private findLineAround(cell: Point, radius: number): Building | null {
+    return this.map
+      .getBuildings()
+      .filter((building) => building.getType() === POWER_LINE_TYPE)
+      .find((line) =>
+        line.getCells().some(
+          (lineCell) => Math.hypot(lineCell.getX() - cell.getX(), lineCell.getY() - cell.getY()) <= radius
+        )
+      ) ?? null;
+  }
+
+  private planLineTo(from: Point, target: Building): void {
+    this.powerLinePlanner.plan(
+      this.map,
+      this.queue,
+      from,
+      target,
+      gameConfig.director.powerLineBudget
+    );
   }
 
   private applyPrograms(): void {

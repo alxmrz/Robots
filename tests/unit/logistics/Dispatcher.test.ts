@@ -470,6 +470,7 @@ function makeProducerSetup(stock = 10, capacity = 50): SupplySetup {
     canSpawnUnit: () => true,
     spawnCellFor: () => null,
     spawnUnit: () => undefined,
+    isPowered: () => true,
   }, new FactoryProgram(), capacity);
   factory.getBuffer().add("steel", stock);
 

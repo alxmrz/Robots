@@ -43,6 +43,7 @@ export interface UnitVisual {
 export interface DebugVisual {
   pathColor: number;
   roadColor: number;
+  powerZoneColor: number;
   strokeWidth: number;
 }
 
@@ -76,6 +77,8 @@ export interface GameConfig {
     starting: {
       stone: number;
       steel: number;
+      wire: number;
+      fuel: number;
     };
     visuals: Partial<Record<ResourceType, ResourceVisual>>;
   };
@@ -135,9 +138,12 @@ export interface GameConfig {
   energy: {
     hqBatteryCapacity: number;
     hqBatteryStart: number;
+    hqBatteryChargeRate: number;
+    hqBatteryDischargeRate: number;
     powerPlantOutput: number;
     powerPlantFuelAmount: number;
     powerPlantFuelIntervalSeconds: number;
+    powerLineRadius: number;
     consumption: Record<string, number>;
   };
   production: {
@@ -161,6 +167,8 @@ export interface GameConfig {
     intervalMs: number;
     buildings: string[];
     mining: string[];
+    powerLines: boolean;
+    powerLineBudget: number;
     program: {
       factory: string[];
     };
@@ -203,7 +211,9 @@ const gameConfig: GameConfig = {
   resources: {
     starting: {
       stone: 250,
-      steel: 80,
+      steel: 150,
+      wire: 40,
+      fuel: 10,
     },
     visuals: {
       [ResourceType.STONE]: { shape: "circle", color: 0x9e9e9e },
@@ -243,6 +253,7 @@ const gameConfig: GameConfig = {
     debug: {
       pathColor: 0xff7043,
       roadColor: 0xffffff,
+      powerZoneColor: 0x00e5ff,
       strokeWidth: 2,
     },
   },
@@ -306,7 +317,7 @@ const gameConfig: GameConfig = {
       factory: { stone: 20, steel: 10 },
       converter: { stone: 15, steel: 15 },
       powerPlant: { stone: 50, steel: 50 },
-      powerLine: { stone: 5, steel: 1 },
+      powerLine: { stone: 5, steel: 1, wire: 1 },
       road: { stone: 1 },
     },
     buildSeconds: {
@@ -321,7 +332,7 @@ const gameConfig: GameConfig = {
     },
     requiresDeposit: ["mine"],
     energySources: ["hq", "powerPlant"],
-    passable: ["road"],
+    passable: ["road", "powerLine"],
   },
   economy: {
     storageCapacity: 1000,
@@ -335,9 +346,12 @@ const gameConfig: GameConfig = {
   energy: {
     hqBatteryCapacity: 500,
     hqBatteryStart: 500,
+    hqBatteryChargeRate: 100,
+    hqBatteryDischargeRate: 100,
     powerPlantOutput: 1000,
     powerPlantFuelAmount: 1,
     powerPlantFuelIntervalSeconds: 60,
+    powerLineRadius: 5,
     consumption: {
       warehouse: 5,
       mine: 20,
@@ -369,8 +383,10 @@ const gameConfig: GameConfig = {
   },
   director: {
     intervalMs: 5000,
-    buildings: ["mine", "warehouse", "factory", "converter"],
+    buildings: ["mine", "warehouse", "factory", "converter", "powerPlant"],
     mining: ["iron_ore", "copper_ore", "uranium_ore"],
+    powerLines: true,
+    powerLineBudget: 40,
     program: {
       factory: ["steel", "wire", "builder", "truck"],
     },

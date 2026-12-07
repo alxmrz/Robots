@@ -112,9 +112,15 @@ test("ёмкость буфера завода", function () {
 test("флаги зданий и директор", function () {
   expect(gameConfig.buildings.requiresDeposit).toEqual(["mine"]);
   expect(gameConfig.buildings.energySources).toEqual(["hq", "powerPlant"]);
-  expect(gameConfig.buildings.passable).toEqual(["road"]);
+  expect(gameConfig.buildings.passable).toEqual(["road", "powerLine"]);
   expect(gameConfig.director.intervalMs).toBe(5000);
-  expect(gameConfig.director.buildings).toEqual(["mine", "warehouse", "factory", "converter"]);
+  expect(gameConfig.director.buildings).toEqual([
+    "mine",
+    "warehouse",
+    "factory",
+    "converter",
+    "powerPlant",
+  ]);
   expect(gameConfig.director.mining).toEqual(["iron_ore", "copper_ore", "uranium_ore"]);
   expect(gameConfig.director.program.factory).toEqual(["steel", "wire", "builder", "truck"]);
   expect(typeof gameConfig.scene.buildings.defaultColor).toBe("number");
@@ -122,4 +128,20 @@ test("флаги зданий и директор", function () {
   expect(typeof gameConfig.scene.units.radius).toBe("number");
   expect(typeof gameConfig.scene.units.builderColor).toBe("number");
   expect(typeof gameConfig.scene.units.truckColor).toBe("number");
+});
+
+test("радиус и скорости батареи", function () {
+  expect(gameConfig.energy.powerLineRadius).toBe(5);
+  expect(gameConfig.energy.hqBatteryChargeRate).toBe(100);
+  expect(gameConfig.energy.hqBatteryDischargeRate).toBe(100);
+});
+
+test("стартовые провод и топливо", function () {
+  expect(gameConfig.resources.starting.wire).toBe(40);
+  expect(gameConfig.resources.starting.fuel).toBe(10);
+});
+
+test("цвет зоны ЛЭП", function () {
+  expect(typeof gameConfig.scene.debug.powerZoneColor).toBe("number");
+  expect(gameConfig.scene.debug.powerZoneColor).not.toBe(gameConfig.scene.debug.pathColor);
 });

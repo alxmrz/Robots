@@ -5,11 +5,13 @@ import Level from "@app/scene/Level";
 import gameConfig from "@app/config/gameConfig";
 import type { SelectedInfo, SimulationInfo } from "@app/scene/Level";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
+import type { PowerInfo } from "@app/energy/PowerInfo";
 
 export interface UseGameReturn {
   selectionInfo: Ref<SelectedInfo | null>;
   storeInfo: Ref<ResourceStoreInfo | null>;
   simulation: Ref<SimulationInfo>;
+  power: Ref<PowerInfo | null>;
   mouseX: Ref<number>;
   mouseY: Ref<number>;
   onMouseMove(): void;
@@ -28,6 +30,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     paused: false,
     speed: gameConfig.clock.defaultSpeed,
   });
+  const power = ref<PowerInfo | null>(null);
   const mouseX = ref(0);
   const mouseY = ref(0);
 
@@ -46,11 +49,16 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     simulation.value = info;
   }
 
+  function handlePowerChange(info: PowerInfo): void {
+    power.value = info;
+  }
+
   onMounted(() => {
     level = new Level();
     level.setSelectionChangeHandler(handleSelectionChange);
     level.setStoreChangeHandler(handleStoreChange);
     level.setSimulationChangeHandler(handleSimulationChange);
+    level.setPowerChangeHandler(handlePowerChange);
     game = createGame(unref(containerRef), level);
   });
 
@@ -59,6 +67,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
       level.setSelectionChangeHandler(null);
       level.setStoreChangeHandler(null);
       level.setSimulationChangeHandler(null);
+      level.setPowerChangeHandler(null);
     }
     if (game) {
       game.destroy(true);
@@ -96,6 +105,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     selectionInfo,
     storeInfo,
     simulation,
+    power,
     mouseX,
     mouseY,
     onMouseMove,

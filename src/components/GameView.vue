@@ -59,6 +59,26 @@
       >
         {{ simulationText }}
       </p>
+      <h3 class="debug-title">
+        Энергосеть:
+      </h3>
+      <ul
+        id="powerList"
+        class="debug-list"
+      >
+        <li>
+          <span>Выработка:</span>
+          <span class="debug-number">{{ powerOutput }}</span>
+        </li>
+        <li>
+          <span>Потребление:</span>
+          <span class="debug-number">{{ powerConsumption }}</span>
+        </li>
+        <li>
+          <span>Батарея штаба:</span>
+          <span class="debug-number">{{ powerBattery }}</span>
+        </li>
+      </ul>
       <template v-if="production">
         <h3 class="debug-title">
           Производство:
@@ -67,6 +87,10 @@
           id="productionList"
           class="debug-list"
         >
+          <li>
+            <span>Питание:</span>
+            <span class="debug-number">{{ powerStateText }}</span>
+          </li>
           <li>
             <span>Рецепт:</span>
             <span class="debug-number">{{ production.current || EMPTY_VALUE }}</span>
@@ -164,7 +188,7 @@ const BUILDING_STATES: Record<string, string> = {
 const EMPTY_VALUE = '—';
 
 const container = ref<HTMLElement | null>(null);
-const { selectionInfo, storeInfo, simulation, mouseX, mouseY, onMouseMove, onPointerLeave } = useGame(container);
+const { selectionInfo, storeInfo, simulation, power, mouseX, mouseY, onMouseMove, onPointerLeave } = useGame(container);
 
 const depositSelection = computed(() => depositOf(selectionInfo.value));
 
@@ -201,6 +225,30 @@ const simulationText = computed(() => {
   if (simulation.value.paused) return 'Пауза';
   return `Скорость ×${simulation.value.speed}`;
 });
+
+const powerOutput = computed(() => String(power.value?.output ?? 0));
+
+const powerConsumption = computed(() => String(power.value?.consumption ?? 0));
+
+const powerBattery = computed(() => {
+  const info = power.value;
+
+  if (!info) return EMPTY_VALUE;
+
+  return `${Math.round(info.battery)} / ${info.batteryCapacity}`;
+});
+
+const powerStateText = computed(() => powerStateLabel(poweredStateOf(selectionInfo.value)));
+
+function poweredStateOf(selection: SelectedInfo | null): boolean | null {
+  return selection && selection.kind === 'building' ? selection.powered : null;
+}
+
+function powerStateLabel(state: boolean | null): string {
+  if (state === null) return EMPTY_VALUE;
+
+  return state ? 'есть' : 'нет — работа остановлена';
+}
 
 const storeRows = computed(() => {
   const info = storeInfo.value;

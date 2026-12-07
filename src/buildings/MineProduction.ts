@@ -66,11 +66,19 @@ export default class MineProduction {
     this.elapsedMs = 0;
   }
 
-  public update(elapsedMs: number): void {
-    if (this.isActive() && elapsedMs > 0) {
+  public update(elapsedMs: number, powered: boolean = true): void {
+    if (this.isTicking(elapsedMs, powered)) {
       this.elapsedMs += elapsedMs;
       this.produceIntervals();
     }
+  }
+
+  private isTicking(elapsedMs: number, powered: boolean): boolean {
+    return this.isActive() && this.canTick(elapsedMs, powered);
+  }
+
+  private canTick(elapsedMs: number, powered: boolean): boolean {
+    return powered && elapsedMs > 0;
   }
 
   private produceIntervals(): void {

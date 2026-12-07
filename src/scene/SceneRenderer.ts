@@ -1,6 +1,6 @@
 import gameConfig from "@app/config/gameConfig";
+import Point from "@app/core/Point";
 import depositVisual from "@app/scene/depositVisual";
-import type Point from "@app/core/Point";
 import type Deposit from "@app/world/Deposit";
 import type WorldMap from "@app/world/WorldMap";
 import type Building from "@app/buildings/Building";
@@ -14,6 +14,7 @@ const MIN_POLYGON_VERTICES = 3;
 const START_ANGLE = -Math.PI / 2;
 const LABEL_ORIGIN = 0.5;
 const UNIT_LABEL_OFFSET = 16;
+const ZONE_CIRCLE_STEPS = 48;
 
 const UNIT_STATE_LABELS: Partial<Record<string, string>> = {
   loading: "погрузка",
@@ -47,6 +48,15 @@ export interface GraphicsLike {
   lineTo(x: number, y: number): GraphicsLike;
   strokePath(): GraphicsLike;
   destroy(): void;
+}
+
+export interface PowerZone {
+  cell: Point;
+  radius: number;
+}
+
+export interface PowerZoneSource {
+  getLineZones(): PowerZone[];
 }
 
 export interface GridLike {
@@ -108,6 +118,8 @@ export default class SceneRenderer {
 
   public pathGraphics: GraphicsLike | null;
 
+  private zoneGraphics: GraphicsLike[];
+
   public constructor(scene: SceneLike, map: WorldMap) {
     this.scene = scene;
     this.map = map;
@@ -118,6 +130,7 @@ export default class SceneRenderer {
     this.selectedBuilding = null;
     this.selectedUnit = null;
     this.pathGraphics = null;
+    this.zoneGraphics = [];
   }
 
   public getShape(deposit: Deposit): DepositShape | undefined {
@@ -327,6 +340,58 @@ export default class SceneRenderer {
     world.getBuildings().forEach((building) => this.updateBuilding(building));
     world.getUnits().forEach((unit) => this.updateUnit(unit));
     this.refreshPath(world);
+    this.refreshPowerZones(world);
+  }
+
+  /**
+   * Перерисовывает круги зоны действия активных ЛЭП. Слой зон полностью
+   * заменяется, поэтому разрушенная линия теряет подсветку на следующем тике.
+   */
+  public refreshPowerZones(world: PowerZoneSource): void {
+    this.clearPowerZones();
+
+    world
+      .getLineZones()
+      .forEach((zone) => this.zoneGraphics.push(this.drawPowerZone(zone)));
+  }
+
+  private drawPowerZone(zone: PowerZone): GraphicsLike {
+    const graphics = this.scene.add.graphics();
+    const center = this.map.cellToPixels(zone.cell.getX(), zone.cell.getY());
+    const radius = zone.radius * gameConfig.world.tileSizePx;
+
+    graphics.lineStyle(
+      gameConfig.scene.debug.strokeWidth,
+      gameConfig.scene.debug.powerZoneColor
+    );
+    graphics.beginPath();
+    graphics.moveTo(center.getX() + radius, center.getY());
+    this.circlePoints(center, radius).forEach((point) =>
+      graphics.lineTo(point.getX(), point.getY())
+    );
+    graphics.strokePath();
+
+    return graphics;
+  }
+
+  private circlePoints(center: Point, radius: number): Point[] {
+    const steps = ZONE_CIRCLE_STEPS;
+    const points: Point[] = [];
+
+    for (let index = 0; index <= steps; index += 1) {
+      const angle = (index * 2 * Math.PI) / steps;
+
+      points.push(
+        new Point(center.getX() + Math.cos(angle) * radius, center.getY() + Math.sin(angle) * radius)
+      );
+    }
+
+    return points;
+  }
+
+  private clearPowerZones(): void {
+    this.zoneGraphics.forEach((graphics) => graphics.destroy());
+    this.zoneGraphics = [];
   }
 
   public refreshPath(world: GameWorld): void {

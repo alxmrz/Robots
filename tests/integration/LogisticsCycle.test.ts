@@ -5,6 +5,7 @@ import ConstructionTask from "@app/construction/ConstructionTask";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import { findFreeSpot } from "../helpers/world";
+import { powerEveryBuilding } from "../helpers/power";
 
 const TICK_MS = 500;
 const MAX_TICKS = 2000;
@@ -55,6 +56,7 @@ test("стройка без доставки не стартует", function ()
 
 test("рудник → склад: добыча вывозится в склад", function () {
   const world = makeWorld();
+  powerEveryBuilding(world);
   world.getMap().addDeposit(new Deposit("stone", 600, [new Point(60, 60), new Point(61, 60)]));
   world.addActiveBuilding("mine", new Point(60, 60));
 

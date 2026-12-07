@@ -61,3 +61,17 @@ test("стоимость отдаётся копией", function () {
 
   expect(warehouse.getCost().stone).toBe(50);
 });
+
+test("смета ЛЭП с проводом", function () {
+  const line = registry.get("powerLine");
+
+  expect(line.getWidth()).toBe(1);
+  expect(line.getHeight()).toBe(1);
+  expect(line.getMaxHp()).toBe(200);
+  expect(line.getCost()).toEqual({ stone: 5, steel: 1, wire: 1 });
+  expect(line.getConsumption()).toBe(0);
+});
+
+test("ЛЭП проходима, чтобы не блокировать подходы", function () {
+  expect(registry.get("powerLine").isPassable()).toBe(true);
+});

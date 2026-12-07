@@ -112,6 +112,7 @@ function makeWorld(overrides: Partial<{ buildings: Building[]; units: Unit[] }> 
     getBuildings: () => overrides.buildings ?? [],
     getUnits: () => overrides.units ?? [],
     getLastPath: () => null,
+    getLineZones: () => [],
   } as unknown as GameWorld;
 }
 
@@ -800,6 +801,7 @@ test("refreshPath рисует путь из мира", function () {
     getBuildings: () => [],
     getUnits: () => [],
     getLastPath: () => trace,
+    getLineZones: () => [],
   } as unknown as GameWorld;
 
   renderer.refresh(world);
@@ -822,4 +824,54 @@ test("снимок без поля состояния не ломает подп
   renderer.refresh(world);
 
   expect((renderer.getUnitLabel(truck) as TextStub).text).toBe("");
+});
+
+function makeZoneWorld(zones: { cell: Point; radius: number }[]): GameWorld {
+  return {
+    getBuildings: () => [],
+    getUnits: () => [],
+    getLastPath: () => null,
+    getLineZones: () => zones,
+  } as unknown as GameWorld;
+}
+
+test("зона ЛЭП нарисована", function () {
+  const { scene, renderer } = makePathScene();
+  const world = makeZoneWorld([{ cell: new Point(3, 4), radius: 5 }]);
+
+  renderer.refresh(world);
+
+  expect(scene.add.graphics).toHaveBeenCalledTimes(1);
+  const graphics = scene.add.graphics.mock.results[0]!.value as {
+    lineStyle: jest.Mock;
+    lineTo: jest.Mock;
+  };
+  expect(graphics.lineStyle).toHaveBeenCalledWith(
+    gameConfig.scene.debug.strokeWidth,
+    gameConfig.scene.debug.powerZoneColor
+  );
+  expect(graphics.lineTo.mock.calls.length).toBeGreaterThan(10);
+});
+
+test("разрушенная ЛЭП без зоны", function () {
+  const { scene, renderer } = makePathScene();
+  const withZone = makeZoneWorld([{ cell: new Point(3, 4), radius: 5 }]);
+
+  renderer.refresh(withZone);
+  const graphics = scene.add.graphics.mock.results[0]!.value as { destroy: jest.Mock };
+  renderer.refresh(makeZoneWorld([]));
+
+  expect(graphics.destroy).toHaveBeenCalledTimes(1);
+});
+
+test("несколько линий — несколько зон", function () {
+  const { scene, renderer } = makePathScene();
+  const world = makeZoneWorld([
+    { cell: new Point(3, 4), radius: 5 },
+    { cell: new Point(7, 8), radius: 5 },
+  ]);
+
+  renderer.refresh(world);
+
+  expect(scene.add.graphics).toHaveBeenCalledTimes(2);
 });

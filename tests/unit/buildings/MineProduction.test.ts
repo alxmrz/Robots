@@ -150,3 +150,22 @@ test("рудник как источник предложения", function () 
   expect(mine.getSupplyTypes()).toEqual(["copper_ore"]);
   expect(mine.getBuilding().getType()).toBe("mine");
 });
+
+test("рудник без питания не добывает", function () {
+  const { mine, deposit, buffer } = makeMine();
+
+  mine.update(INTERVAL_MS, false);
+
+  expect(deposit.getAmount()).toBe(600);
+  expect(buffer.getAmount("stone")).toBe(0);
+});
+
+test("питание появилось — добыча идёт", function () {
+  const { mine, deposit, buffer } = makeMine();
+
+  mine.update(INTERVAL_MS, false);
+  mine.update(INTERVAL_MS, true);
+
+  expect(deposit.getAmount()).toBe(600 - MINE_AMOUNT);
+  expect(buffer.getAmount("stone")).toBe(MINE_AMOUNT);
+});

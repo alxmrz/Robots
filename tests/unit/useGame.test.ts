@@ -4,6 +4,7 @@ const mockDestroy = jest.fn();
 const mockSetSelectionChangeHandler = jest.fn();
 const mockSetSimulationChangeHandler = jest.fn();
 const mockSetStoreChangeHandler = jest.fn();
+const mockSetPowerChangeHandler = jest.fn();
 
 jest.mock('vue', () => {
     const actual = jest.requireActual('vue');
@@ -38,10 +39,12 @@ jest.mock('@app/scene/Level', () => ({
         setSelectionChangeHandler: jest.Mock;
         setSimulationChangeHandler: jest.Mock;
         setStoreChangeHandler: jest.Mock;
+        setPowerChangeHandler: jest.Mock;
     }) {
         this.setSelectionChangeHandler = mockSetSelectionChangeHandler;
         this.setSimulationChangeHandler = mockSetSimulationChangeHandler;
         this.setStoreChangeHandler = mockSetStoreChangeHandler;
+        this.setPowerChangeHandler = mockSetPowerChangeHandler;
     })
 }));
 
@@ -82,6 +85,7 @@ beforeEach(function () {
     mockSetSelectionChangeHandler.mockClear();
     mockSetSimulationChangeHandler.mockClear();
     mockSetStoreChangeHandler.mockClear();
+    mockSetPowerChangeHandler.mockClear();
 });
 
 test("mounted creates a Phaser game and wires both handlers", function () {
@@ -103,6 +107,7 @@ test("mounted creates a Phaser game and wires both handlers", function () {
     expect(mockSetSelectionChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetSimulationChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetStoreChangeHandler).toHaveBeenCalledWith(expect.any(Function));
+    expect(mockSetPowerChangeHandler).toHaveBeenCalledWith(expect.any(Function));
 });
 
 test("selection updates are exposed through a reactive ref", function () {
@@ -139,6 +144,7 @@ test("selectionInfo получает снимок", function () {
             height: 2,
         },
         production: null,
+        powered: null,
     });
 
     expect(game.selectionInfo.value).toStrictEqual({
@@ -154,6 +160,7 @@ test("selectionInfo получает снимок", function () {
             height: 2,
         },
         production: null,
+        powered: null,
     });
 });
 
@@ -287,6 +294,7 @@ test("unmounting destroys the game and detaches the handlers", function () {
     expect(mockSetSelectionChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetSimulationChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetStoreChangeHandler).toHaveBeenLastCalledWith(null);
+    expect(mockSetPowerChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockDestroy).toHaveBeenCalledWith(true);
 });
 
@@ -299,6 +307,7 @@ test("unmounting before mount is a no-op", function () {
     expect(mockSetSelectionChangeHandler).not.toHaveBeenCalled();
     expect(mockSetSimulationChangeHandler).not.toHaveBeenCalled();
     expect(mockSetStoreChangeHandler).not.toHaveBeenCalled();
+    expect(mockSetPowerChangeHandler).not.toHaveBeenCalled();
 });
 
 test("unmounting twice only destroys the game once", function () {
@@ -329,6 +338,7 @@ test("production в панели", function () {
             height: 3,
         },
         production: { current: 'сталь', progress: 0.5, queue: ['провод', 'строитель'] },
+        powered: true,
     });
 
     expect(game.selectionInfo.value).toStrictEqual({
@@ -344,5 +354,32 @@ test("production в панели", function () {
             height: 3,
         },
         production: { current: 'сталь', progress: 0.5, queue: ['провод', 'строитель'] },
+        powered: true,
     });
+});
+
+test("power в панели", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetPowerChangeHandler.mock.calls[0]![0] as (info: {
+        output: number;
+        consumption: number;
+        battery: number;
+        batteryCapacity: number;
+    }) => void;
+
+    handler({ output: 1000, consumption: 150, battery: 400, batteryCapacity: 500 });
+
+    expect(game.power.value).toStrictEqual({
+        output: 1000,
+        consumption: 150,
+        battery: 400,
+        batteryCapacity: 500,
+    });
+});
+
+test("power начинается пустым", function () {
+    const game = useGame(container());
+
+    expect(game.power.value).toBeNull();
 });

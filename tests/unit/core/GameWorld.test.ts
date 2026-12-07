@@ -6,12 +6,21 @@ import Building from "@app/buildings/Building";
 import ConstructionTask from "@app/construction/ConstructionTask";
 import gameConfig from "@app/config/gameConfig";
 import { findFreeSpot } from "../../helpers/world";
+import { powerEveryBuilding } from "../../helpers/power";
 
 const STEP_MS = 1000;
 const MAX_STEPS = 120;
 
 function makeWorld(): GameWorld {
   return new GameWorld(new WorldMap());
+}
+
+function makePoweredWorld(): GameWorld {
+  const world = makeWorld();
+
+  powerEveryBuilding(world);
+
+  return world;
 }
 
 function findBuilding(world: GameWorld, type: string): Building {
@@ -64,7 +73,7 @@ test("стартовая сцена", function () {
   expect(warehouse.getState()).toBe("active");
 
   expect(world.getStore().getTotal("stone")).toBe(250);
-  expect(world.getStore().getTotal("steel")).toBe(80);
+  expect(world.getStore().getTotal("steel")).toBe(150);
   expect(world.getUnits()).toHaveLength(6);
   expect(world.getBuilders()).toHaveLength(4);
 });
@@ -216,7 +225,7 @@ test("все строители заняты — задача ждёт", functio
 });
 
 test("рудник добывает после активации", function () {
-  const world = makeWorld();
+  const world = makePoweredWorld();
   world.getMap().addDeposit(new Deposit("stone", 600, [new Point(40, 40)]));
   world.addActiveBuilding("mine", new Point(40, 40));
 
@@ -371,7 +380,7 @@ test("syncRequests создаёт заявку на каждый тип смет
 });
 
 test("рудник копит буфер, а не склад", function () {
-  const world = makeWorld();
+  const world = makePoweredWorld();
   world.getMap().addDeposit(new Deposit("stone", 600, [new Point(40, 40)]));
   world.addActiveBuilding("mine", new Point(40, 40));
 
@@ -637,7 +646,7 @@ test("доставка не на склад уходит на любой скл�
 });
 
 test("тик производства после рудников", function () {
-  const world = makeWorld();
+  const world = makePoweredWorld();
   world.getMap().addDeposit(new Deposit("iron_ore", 600, [new Point(40, 40)]));
   world.getMap().addDeposit(new Deposit("stone", 600, [new Point(42, 42)]));
   world.addActiveBuilding("mine", new Point(40, 40));
@@ -793,4 +802,122 @@ test("уничтоженный юнит освобождает место в л�
   victim.damage(victim.getInfo().maxHp);
 
   expect(world.canSpawnUnit()).toBe(true);
+});
+
+const POWER_SECOND_MS = 1000;
+
+function makeGrid(world: GameWorld): { plant: Building; line: Building; consumer: Building } {
+  const hq = findBuilding(world, "hq");
+  const x = hq.getX() + hq.getWidth() + 1;
+  const y = hq.getY();
+  const plant = world.addActiveBuilding("powerPlant", new Point(x + 1, y));
+  const line = world.addActiveBuilding("powerLine", new Point(x, y));
+  const mine = world.addActiveBuilding("mine", new Point(x + 3, y));
+
+  return { plant, line, consumer: mine };
+}
+
+test("tickPower до добычи", function () {
+  const world = makeWorld();
+  const { consumer } = makeGrid(world);
+
+  world.tickPower(POWER_SECOND_MS);
+  world.syncMines();
+
+  expect(world.isPowered(consumer)).toBe(true);
+  expect(world.getPowerInfo().output).toBe(gameConfig.energy.powerPlantOutput);
+});
+
+test("isPowered для потребителя", function () {
+  const world = makePowerEveryBuildingWorld();
+  const mine = world.addActiveBuilding("mine", new Point(30, 30));
+
+  expect(world.isPowered(mine)).toBe(true);
+});
+
+function makePowerEveryBuildingWorld(): GameWorld {
+  const world = makeWorld();
+
+  powerEveryBuilding(world);
+
+  return world;
+}
+
+test("takeFuel списывает топливо", function () {
+  const world = makeWorld();
+  const plant = world.addActiveBuilding("powerPlant", new Point(30, 30));
+  const before = world.getStore().getTotal("fuel");
+
+  expect(world.takeFuel(plant)).toBe(true);
+  expect(world.getStore().getTotal("fuel")).toBe(
+    before - gameConfig.energy.powerPlantFuelAmount
+  );
+});
+
+test("takeFuel без топлива — false", function () {
+  const world = makeWorld();
+  const plant = world.addActiveBuilding("powerPlant", new Point(30, 30));
+  const store = world.getStore().getStore(findBuilding(world, "warehouse"))!;
+  store.remove("fuel", store.getAmount("fuel"));
+
+  expect(world.takeFuel(plant)).toBe(false);
+});
+
+test("getPowerInfo — снимок", function () {
+  const world = makeWorld();
+  makeGrid(world);
+
+  world.tickPower(POWER_SECOND_MS);
+
+  const info = world.getPowerInfo();
+  const poweredDemand = world
+    .getBuildings()
+    .filter((building) => world.isPowered(building))
+    .reduce((total, building) => total + building.getDefinition().getConsumption(), 0);
+
+  expect(info.output).toBe(gameConfig.energy.powerPlantOutput);
+  expect(info.consumption).toBe(poweredDemand);
+  expect(info.consumption).toBeGreaterThanOrEqual(gameConfig.energy.consumption.mine ?? 0);
+  expect(info.batteryCapacity).toBe(gameConfig.energy.hqBatteryCapacity);
+});
+
+test("getLineZones отдаёт зоны активных ЛЭП", function () {
+  const world = makeWorld();
+  const { line } = makeGrid(world);
+
+  world.tickPower(POWER_SECOND_MS);
+
+  const zones = world.getLineZones();
+  expect(zones).toHaveLength(1);
+  expect(zones[0]!.cell.equals(new Point(line.getX(), line.getY()))).toBe(true);
+  expect(zones[0]!.radius).toBe(gameConfig.energy.powerLineRadius);
+});
+
+test("производство получает питание из сети", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+  const x = hq.getX() + hq.getWidth() + 1;
+  const y = hq.getY();
+  world.addActiveBuilding("powerPlant", new Point(x + 1, y));
+  world.addActiveBuilding("powerLine", new Point(x, y));
+  const factory = world.addActiveBuilding("factory", new Point(x + 3, y));
+  const store = world.getStore().getStore(findBuilding(world, "warehouse"))!;
+  store.add("iron_ore", 2);
+  world.syncProduction();
+  world.addProductionOrder(factory, "steel");
+
+  world.update(POWER_SECOND_MS);
+
+  expect(world.getProductionInfo(factory)!.current).toBe("сталь");
+});
+
+test("getPower отдаёт сеть с батареей штаба", function () {
+  const world = makeWorld();
+
+  expect(world.getPower().getInfo()).toStrictEqual({
+    output: 0,
+    consumption: 0,
+    battery: gameConfig.energy.hqBatteryStart,
+    batteryCapacity: gameConfig.energy.hqBatteryCapacity,
+  });
 });

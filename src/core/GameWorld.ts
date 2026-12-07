@@ -32,6 +32,9 @@ import type { CostFn } from "@app/economy/StorePicker";
 import type { ResourceStoreSnapshot } from "@app/economy/ResourceStore";
 import type { UnitType } from "@app/units/Unit";
 import type { SupplySource } from "@app/logistics/Dispatcher";
+import PowerNetwork from "@app/energy/PowerNetwork";
+import type { PowerInfo, PowerLineZone } from "@app/energy/PowerInfo";
+import type { PowerWorld } from "@app/energy/PowerNetwork";
 
 const UNIT_SPAWN_OFFSET = 3;
 const ROAD_BUILDING_TYPE = "road";
@@ -47,7 +50,7 @@ export interface PathTrace {
   roadFlags: boolean[];
 }
 
-export default class GameWorld implements LogisticsWorld, ProductionWorld {
+export default class GameWorld implements LogisticsWorld, ProductionWorld, PowerWorld {
   private map: WorldMap;
 
   private store: WarehouseNetwork;
@@ -82,6 +85,8 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
 
   private storePicker: StorePicker;
 
+  private power: PowerNetwork;
+
   public constructor(map: WorldMap) {
     this.map = map;
     this.store = new WarehouseNetwork();
@@ -97,6 +102,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     this.requests = new RequestQueue();
     this.dispatcher = new Dispatcher(this.requests, this.store);
     this.storePicker = new StorePicker();
+    this.power = new PowerNetwork();
     this.production = new ProductionManager(this);
     this.director = new DebugDirector(this.queue, map, this.placement, this.registry, this);
     this.roadPlanner = new RoadPlanner(this.registry);
@@ -116,6 +122,8 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
   private seedStoreWithStarting(store: ResourceStore): void {
     store.add("stone", gameConfig.resources.starting.stone);
     store.add("steel", gameConfig.resources.starting.steel);
+    store.add("wire", gameConfig.resources.starting.wire);
+    store.add("fuel", gameConfig.resources.starting.fuel);
   }
 
   private placeStartingBuildings(): void {
@@ -185,6 +193,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     this.tickTrucks(elapsedMs);
     this.dispatchTasks();
     this.tickBuilders(elapsedMs);
+    this.tickPower(elapsedMs);
     this.syncMines();
     this.tickMines(elapsedMs);
     this.tickProduction(elapsedMs);
@@ -396,7 +405,27 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
   }
 
   public tickMines(elapsedMs: number): void {
-    this.mines.forEach((mine) => mine.update(elapsedMs));
+    this.mines.forEach((mine) => mine.update(elapsedMs, this.isPowered(mine.getBuilding())));
+  }
+
+  public tickPower(elapsedMs: number): void {
+    this.power.update(elapsedMs, this);
+  }
+
+  public isPowered(building: Building): boolean {
+    return this.power.isPowered(building);
+  }
+
+  public getPowerInfo(): PowerInfo {
+    return this.power.getInfo();
+  }
+
+  public getLineZones(): PowerLineZone[] {
+    return this.power.getLineZones();
+  }
+
+  public takeFuel(building: Building): boolean {
+    return this.takeInputs(building, { fuel: gameConfig.energy.powerPlantFuelAmount });
   }
 
   public findApproach(building: Building): Point | null {
@@ -416,7 +445,7 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
     for (const [dx, dy] of NEIGHBOR_OFFSETS) {
       const x = cell.getX() + dx;
       const y = cell.getY() + dy;
-      if (this.map.isFree(x, y)) {
+      if (this.map.isPassable(x, y)) {
         return new Point(x, y);
       }
     }
@@ -589,5 +618,9 @@ export default class GameWorld implements LogisticsWorld, ProductionWorld {
 
   public getDispatcher(): Dispatcher {
     return this.dispatcher;
+  }
+
+  public getPower(): PowerNetwork {
+    return this.power;
   }
 }
