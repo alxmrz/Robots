@@ -36,7 +36,11 @@ function failureResult(error: unknown): CompileResult {
 }
 
 function joinOutput(stdout: string | undefined, stderr: string | undefined): string {
-  return `${stdout ?? ""}${stderr ?? ""}`;
+  return `${textOrEmpty(stdout)}${textOrEmpty(stderr)}`;
+}
+
+function textOrEmpty(text: string | undefined): string {
+  return text ?? "";
 }
 
 function tscArgs(fileName: string): string[] {

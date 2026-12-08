@@ -74,19 +74,27 @@ export default class Truck extends Unit {
   }
 
   public assignJob(job: TruckJob): boolean {
-    if (this.state !== "idle" || this.job !== null) {
+    if (!this.isFree()) {
       return false;
     }
 
-    this.job = {
+    this.job = this.copyJob(job);
+
+    return true;
+  }
+
+  private isFree(): boolean {
+    return this.state === "idle" && this.job === null;
+  }
+
+  private copyJob(job: TruckJob): TruckJob {
+    return {
       request: job.request,
       type: job.type,
       source: job.source,
       target: job.target,
       amount: Math.min(Math.max(0, job.amount), this.getCapacity()),
     };
-
-    return true;
   }
 
   public setPickupPath(cells: Point[]): void {
@@ -170,8 +178,16 @@ export default class Truck extends Unit {
     return {
       ...super.getInfo(),
       state: this.state,
-      cargoType: cargo ? cargo.type : "",
-      cargoAmount: cargo ? cargo.amount : 0,
+      cargoType: this.cargoType(cargo),
+      cargoAmount: this.cargoAmount(cargo),
     };
+  }
+
+  private cargoType(cargo: TruckCargo | null): string {
+    return cargo ? cargo.type : "";
+  }
+
+  private cargoAmount(cargo: TruckCargo | null): number {
+    return cargo ? cargo.amount : 0;
   }
 }

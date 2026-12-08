@@ -119,17 +119,13 @@ export default class Unit {
   }
 
   private stepAlong(remaining: number): void {
-    let left = remaining;
-
-    while (this.shouldStep(left)) {
-      const target = this.path[this.targetIndex];
-
-      if (!target) {
-        return;
-      }
-
-      left = this.stepToward(target, left);
+    if (this.shouldStep(remaining)) {
+      this.advanceToTarget(this.path[this.targetIndex] as Point, remaining);
     }
+  }
+
+  private advanceToTarget(target: Point, remaining: number): void {
+    this.stepAlong(this.stepToward(target, remaining));
   }
 
   private shouldStep(remaining: number): boolean {

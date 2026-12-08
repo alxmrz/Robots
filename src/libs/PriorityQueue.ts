@@ -52,10 +52,14 @@ export default class PriorityQueue<T> {
   private removeRoot(): void {
     const last = this.heap.pop();
 
-    if (last && !this.isEmpty()) {
-      this.heap[0] = last;
+    if (this.hasReplacement(last)) {
+      this.heap[0] = last as QueueNode<T>;
       this.bubbleDown(0);
     }
+  }
+
+  private hasReplacement(last: QueueNode<T> | undefined): boolean {
+    return last !== undefined && !this.isEmpty();
   }
 
   private nodeAt(index: number): QueueNode<T> | undefined {
@@ -68,41 +72,43 @@ export default class PriorityQueue<T> {
     }
 
     const parentIndex = this.parentIndex(index);
-    if (!this.isBeforeAt(index, parentIndex)) {
-      return;
-    }
 
-    this.swap(index, parentIndex);
-    this.bubbleUp(parentIndex);
+    this.swapUpIfNeeded(index, parentIndex);
+  }
+
+  private swapUpIfNeeded(index: number, parentIndex: number): void {
+    if (this.isBeforeAt(index, parentIndex)) {
+      this.swap(index, parentIndex);
+      this.bubbleUp(parentIndex);
+    }
   }
 
   private bubbleDown(index: number): void {
     const smallest = this.smallestChildIndex(index);
-    if (smallest === -1) {
-      return;
-    }
 
-    if (!this.isBeforeAt(smallest, index)) {
-      return;
+    if (this.shouldSinkTo(index, smallest)) {
+      this.swap(index, smallest);
+      this.bubbleDown(smallest);
     }
+  }
 
-    this.swap(index, smallest);
-    this.bubbleDown(smallest);
+  private shouldSinkTo(index: number, smallest: number): boolean {
+    return smallest !== -1 && this.isBeforeAt(smallest, index);
   }
 
   private smallestChildIndex(index: number): number {
     const left = index * 2 + 1;
     const right = index * 2 + 2;
 
-    if (left >= this.heap.length) {
-      return -1;
-    }
+    return this.isOutside(left) ? -1 : this.childOf(left, right);
+  }
 
-    if (right >= this.heap.length) {
-      return left;
-    }
+  private childOf(left: number, right: number): number {
+    return this.isOutside(right) ? left : this.pickSmaller(left, right);
+  }
 
-    return this.pickSmaller(left, right);
+  private isOutside(index: number): boolean {
+    return index >= this.heap.length;
   }
 
   private pickSmaller(left: number, right: number): number {
@@ -114,13 +120,7 @@ export default class PriorityQueue<T> {
   }
 
   private requireNode(index: number): QueueNode<T> {
-    const node = this.heap[index];
-
-    if (!node) {
-      throw new Error(`нет узла очереди с индексом ${index}`);
-    }
-
-    return node;
+    return this.heap[index] as QueueNode<T>;
   }
 
   private isBefore(first: QueueNode<T>, second: QueueNode<T>): boolean {

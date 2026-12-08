@@ -68,11 +68,7 @@ test("стартовая зона свободна", function () {
   const map = generate();
   const bounds = map.getStartZoneBounds();
 
-  for (let y = bounds.y; y < bounds.y + bounds.height; y += 1) {
-    for (let x = bounds.x; x < bounds.x + bounds.width; x += 1) {
-      expect(map.isFree(x, y)).toBe(true);
-    }
-  }
+  zoneCells(bounds).forEach(([x, y]) => expect(map.isFree(x, y)).toBe(true));
 });
 
 test("месторождения не пересекаются", function () {
@@ -121,25 +117,25 @@ test("клетки вне месторождений свободны", function
 });
 
 function findFreeCell(map: WorldMap): Point | null {
-  for (let y = 0; y < map.getHeightTiles(); y += 1) {
-    const cell = findFreeCellInRow(map, y);
+  const row = rows(map.getHeightTiles()).find((y) => findFreeCellInRow(map, y) !== null);
 
-    if (cell) {
-      return cell;
-    }
-  }
-
-  return null;
+  return row === undefined ? null : findFreeCellInRow(map, row);
 }
 
 function findFreeCellInRow(map: WorldMap, y: number): Point | null {
-  for (let x = 0; x < map.getWidthTiles(); x += 1) {
-    if (map.getDepositAt(x, y) === null) {
-      return new Point(x, y);
-    }
-  }
+  const x = rows(map.getWidthTiles()).find((column) => map.getDepositAt(column, y) === null);
 
-  return null;
+  return x === undefined ? null : new Point(x, y);
+}
+
+function zoneCells(bounds: { x: number; y: number; width: number; height: number }): [number, number][] {
+  return rows(bounds.height).flatMap((dy) =>
+    rows(bounds.width).map((dx): [number, number] => [bounds.x + dx, bounds.y + dy])
+  );
+}
+
+function rows(count: number): number[] {
+  return Array.from({ length: count }, (_, index) => index);
 }
 
 test("один seed — одна карта", function () {

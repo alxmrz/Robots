@@ -6,10 +6,21 @@ import { makeStubWorld } from "../../helpers/production";
 const FUEL_MS = gameConfig.production.recipes.fuel!.seconds * 1000;
 
 function makeConverterWith(
-  world = makeStubWorld({ stock: { uranium_ore: 4 } }),
-  state: "active" | "planned" = "active"
+  world?: ReturnType<typeof makeStubWorld>,
+  state?: "active" | "planned"
 ) {
-  return new ConverterProduction(makeBuilding("converter", 10, 10, state), world);
+  return new ConverterProduction(
+    makeBuilding("converter", 10, 10, stateOrActive(state)),
+    worldOrStock(world)
+  );
+}
+
+function worldOrStock(world: ReturnType<typeof makeStubWorld> | undefined) {
+  return world ?? makeStubWorld({ stock: { uranium_ore: 4 } });
+}
+
+function stateOrActive(state: "active" | "planned" | undefined): "active" | "planned" {
+  return state ?? "active";
 }
 
 test("цикл топлива", function () {

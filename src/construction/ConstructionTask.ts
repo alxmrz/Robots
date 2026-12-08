@@ -95,15 +95,23 @@ export default class ConstructionTask {
   }
 
   public getRemaining(type: ResourceType): number {
-    return Math.max(0, (this.cost[type] ?? 0) - (this.delivered[type] ?? 0));
+    return Math.max(0, this.required(type) - this.deliveredAmount(type));
+  }
+
+  private required(type: ResourceType): number {
+    return this.cost[type] ?? 0;
+  }
+
+  private deliveredAmount(type: ResourceType): number {
+    return this.delivered[type] ?? 0;
   }
 
   public isReady(): boolean {
-    return costTypes(this.cost).every((type) => {
-      const required = this.cost[type] ?? 0;
+    return costTypes(this.cost).every((type) => this.isDelivered(type));
+  }
 
-      return (this.delivered[type] ?? 0) >= required;
-    });
+  private isDelivered(type: ResourceType): boolean {
+    return this.deliveredAmount(type) >= this.required(type);
   }
 
   public addProgress(elapsedMs: number): void {
@@ -124,6 +132,10 @@ export default class ConstructionTask {
       return;
     }
 
+    this.repairBuilding();
+  }
+
+  private repairBuilding(): void {
     this.building.repair(this.building.getMaxHp());
     this.building.setState("active");
   }
@@ -134,8 +146,9 @@ export function damageFraction(building: Building): number {
 }
 
 export function scaleCost(cost: BuildingCost, fraction: number): BuildingCost {
-  return costTypes(cost).reduce<BuildingCost>((total, type) => {
-    total[type] = Math.ceil((cost[type] ?? 0) * fraction);
-    return total;
-  }, {});
+  const entries = Object.entries(cost) as [ResourceType, number][];
+
+  return Object.fromEntries(
+    entries.map(([type, amount]) => [type, Math.ceil(amount * fraction)])
+  ) as BuildingCost;
 }

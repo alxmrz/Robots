@@ -172,7 +172,13 @@ export default class SceneRenderer {
   }
 
   public getUnitLabel(unit: Unit): TextLike | undefined {
-    return this.units.get(unit)?.label ?? undefined;
+    const objects = this.units.get(unit);
+
+    return objects === undefined ? undefined : this.labelOrUndefined(objects.label);
+  }
+
+  private labelOrUndefined(label: TextLike | null): TextLike | undefined {
+    return label ?? undefined;
   }
 
   public render(world?: GameWorld): void {
@@ -234,42 +240,48 @@ export default class SceneRenderer {
   }
 
   private clearDepositSelection(): void {
-    if (!this.selected) {
-      return;
-    }
+    const selected = this.selected;
 
-    const shape = this.getShape(this.selected);
-    if (shape) {
-      shape.setStrokeStyle(...depositStroke());
-    }
-
+    this.restoreDepositStroke(selected);
     this.selected = null;
   }
 
+  private restoreDepositStroke(selected: Deposit | null): void {
+    const shape = selected ? this.getShape(selected) : null;
+
+    this.applyStroke(shape, depositStroke());
+  }
+
   private clearBuildingSelection(): void {
-    if (!this.selectedBuilding) {
-      return;
-    }
+    const selected = this.selectedBuilding;
 
-    const shape = this.getBuildingShape(this.selectedBuilding);
-    if (shape) {
-      shape.setStrokeStyle(...buildingStroke());
-    }
-
+    this.restoreBuildingStroke(selected);
     this.selectedBuilding = null;
   }
 
+  private restoreBuildingStroke(selected: Building | null): void {
+    const shape = selected ? this.getBuildingShape(selected) : null;
+
+    this.applyStroke(shape, buildingStroke());
+  }
+
   private clearUnitSelection(): void {
-    if (!this.selectedUnit) {
-      return;
-    }
+    const selected = this.selectedUnit;
 
-    const shape = this.getUnitShape(this.selectedUnit);
-    if (shape) {
-      shape.setStrokeStyle(...buildingStroke());
-    }
-
+    this.restoreUnitStroke(selected);
     this.selectedUnit = null;
+  }
+
+  private restoreUnitStroke(selected: Unit | null): void {
+    const shape = selected ? this.getUnitShape(selected) : null;
+
+    this.applyStroke(shape, buildingStroke());
+  }
+
+  private applyStroke(shape: DepositShape | null | undefined, stroke: [number, number]): void {
+    if (shape) {
+      shape.setStrokeStyle(...stroke);
+    }
   }
 
   private drawGrid(): void {
@@ -393,8 +405,8 @@ export default class SceneRenderer {
   }
 
   private destroyBuildingObjects(objects: BuildingObjects): void {
-    objects.shape.destroy?.();
-    objects.label.destroy?.();
+    this.destroyShape(objects.shape);
+    this.destroyShape(objects.label);
   }
 
   /**
@@ -429,9 +441,17 @@ export default class SceneRenderer {
   }
 
   private destroyShape(shape: DepositShape | TextLike | null): void {
-    if (shape) {
-      shape.destroy?.();
+    if (this.hasDestroy(shape)) {
+      this.callDestroy(shape as DepositShape);
     }
+  }
+
+  private hasDestroy(shape: DepositShape | TextLike | null): boolean {
+    return shape !== null && shape.destroy !== undefined;
+  }
+
+  private callDestroy(shape: DepositShape): void {
+    shape.destroy?.();
   }
 
   /**
@@ -626,17 +646,22 @@ export default class SceneRenderer {
   }
 
   private drawRoadSegment(graphics: GraphicsLike, cells: Point[], index: number): void {
-    const config = gameConfig.scene.debug;
     const start = cells[index];
     const next = cells[index + 1];
 
-    graphics.lineStyle(config.strokeWidth, config.roadColor);
+    graphics.lineStyle(gameConfig.scene.debug.strokeWidth, gameConfig.scene.debug.roadColor);
 
-    if (!start || !next) {
-      return;
+    this.strokeIfPresent(graphics, start, next);
+  }
+
+  private strokeIfPresent(graphics: GraphicsLike, start: Point | undefined, next: Point | undefined): void {
+    if (this.hasPair(start, next)) {
+      this.strokeSegment(graphics, start as Point, next as Point);
     }
+  }
 
-    this.strokeSegment(graphics, start, next);
+  private hasPair(start: Point | undefined, next: Point | undefined): boolean {
+    return start !== undefined && next !== undefined;
   }
 
   private drawPolyline(graphics: GraphicsLike, cells: Point[], from: number): void {
@@ -677,17 +702,19 @@ export default class SceneRenderer {
   public updateUnit(unit: Unit): void {
     this.drawUnit(unit);
 
-    const shape = this.getUnitShape(unit);
+    const shape = this.getUnitShape(unit) as DepositShape;
     this.moveUnitShape(shape, unit.getPixelPosition());
     this.updateUnitLabel(unit);
   }
 
-  private moveUnitShape(shape: DepositShape | undefined, point: Point): void {
-    if (!shape?.setPosition) {
-      return;
-    }
+  private moveUnitShape(shape: DepositShape, point: Point): void {
+    this.positionShape(shape, point);
+  }
 
-    shape.setPosition(point.getX(), point.getY());
+  private positionShape(shape: DepositShape, point: Point): void {
+    if (shape.setPosition) {
+      shape.setPosition(point.getX(), point.getY());
+    }
   }
 
   private updateUnitLabel(unit: Unit): void {
@@ -710,11 +737,7 @@ export default class SceneRenderer {
   }
 
   private depositPoint(deposit: Deposit): Point {
-    const [first] = deposit.getCells();
-
-    if (!first) {
-      return this.map.cellToPixels(0, 0);
-    }
+    const first = deposit.getCells()[0] as Point;
 
     return this.map.cellToPixels(first.getX(), first.getY());
   }
@@ -803,7 +826,11 @@ function unitColor(unit: Unit): number {
 }
 
 function unitLabel(unit: Unit): string {
-  return UNIT_STATE_LABELS[unit.getInfo().state ?? ""] ?? "";
+  return UNIT_STATE_LABELS[labelState(unit)] ?? "";
+}
+
+function labelState(unit: Unit): string {
+  return unit.getInfo().state ?? "";
 }
 
 function depositRadius(): number {

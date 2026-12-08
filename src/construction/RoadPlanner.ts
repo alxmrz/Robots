@@ -22,6 +22,11 @@ export interface RoadPlannerMap {
   addBuilding(building: Building): void;
 }
 
+interface SearchProgress {
+  queue: Point[];
+  goal: Point | null;
+}
+
 /**
  * Прокладывает подъезд от ближайшей дороги или активного здания до площадки.
  *
@@ -72,19 +77,45 @@ export default class RoadPlanner {
   }
 
   private search(map: RoadPlannerMap, starts: Point[], parents: Map<string, string>): Point | null {
-    const queue = starts.slice();
-    let current = queue.shift();
+    const state: SearchProgress = { queue: starts.slice(), goal: null };
 
-    while (current) {
-      if (this.isNetworkCell(map, current)) {
-        return current;
-      }
+    this.runSearch(map, parents, state);
 
-      queue.push(...this.enqueueOpenNeighbors(map, parents, current));
-      current = queue.shift();
+    return state.goal;
+  }
+
+  private runSearch(map: RoadPlannerMap, parents: Map<string, string>, state: SearchProgress): void {
+    let advanced = true;
+
+    while (advanced) {
+      advanced = this.advanceSearch(map, parents, state);
+    }
+  }
+
+  private advanceSearch(
+    map: RoadPlannerMap,
+    parents: Map<string, string>,
+    state: SearchProgress
+  ): boolean {
+    const current = state.queue.shift();
+
+    return current !== undefined && this.visitCell(map, parents, state, current);
+  }
+
+  private visitCell(
+    map: RoadPlannerMap,
+    parents: Map<string, string>,
+    state: SearchProgress,
+    current: Point
+  ): boolean {
+    if (this.isNetworkCell(map, current)) {
+      state.goal = current;
+      return false;
     }
 
-    return null;
+    state.queue.push(...this.enqueueOpenNeighbors(map, parents, current));
+
+    return true;
   }
 
   private enqueueOpenNeighbors(
@@ -103,7 +134,7 @@ export default class RoadPlanner {
     neighbor: Point,
     parent: Point
   ): boolean {
-    if (!this.isOpenCell(map, neighbor) || parents.has(this.key(neighbor))) {
+    if (!this.isUnvisited(map, parents, neighbor)) {
       return false;
     }
 
@@ -112,16 +143,37 @@ export default class RoadPlanner {
     return true;
   }
 
+  private isUnvisited(
+    map: RoadPlannerMap,
+    parents: Map<string, string>,
+    neighbor: Point
+  ): boolean {
+    return this.isOpenCell(map, neighbor) && !parents.has(this.key(neighbor));
+  }
+
   private traceBack(parents: Map<string, string>, goal: Point): Point[] {
     const cells: Point[] = [];
-    let current: string | undefined = this.key(goal);
 
-    while (current && current !== NO_PARENT) {
-      cells.unshift(this.pointOf(current));
-      current = parents.get(current);
-    }
+    this.walkBack(parents, this.key(goal), cells);
 
     return cells;
+  }
+
+  private walkBack(parents: Map<string, string>, start: string, cells: Point[]): void {
+    const current = this.nodeOf(parents, start);
+
+    if (current) {
+      cells.unshift(this.pointOf(current.key));
+      this.walkBack(parents, current.next, cells);
+    }
+  }
+
+  private nodeOf(parents: Map<string, string>, key: string): { key: string; next: string } | null {
+    return this.hasNode(key) ? { key, next: parents.get(key) as string } : null;
+  }
+
+  private hasNode(key: string): boolean {
+    return key !== NO_PARENT;
   }
 
   private isNetworkCell(map: RoadPlannerMap, point: Point): boolean {
@@ -163,8 +215,8 @@ export default class RoadPlanner {
   }
 
   private pointOf(key: string): Point {
-    const [x = 0, y = 0] = key.split(",").map(Number);
+    const parts = key.split(",");
 
-    return new Point(x, y);
+    return new Point(Number(parts[0]), Number(parts[1]));
   }
 }

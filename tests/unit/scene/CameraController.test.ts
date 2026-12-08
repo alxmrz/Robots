@@ -2,6 +2,7 @@ import CameraController from "@app/scene/CameraController";
 import gameConfig from "@app/config/gameConfig";
 import { cameraStub } from "../../helpers/scene";
 import type { CameraLike } from "../../helpers/scene";
+import { repeat } from "../../helpers/grid";
 
 interface ControllerSetup {
   camera: CameraLike;
@@ -26,14 +27,10 @@ test("setBounds передаёт размеры", function () {
 test("зум в пределах", function () {
   const { camera, controller } = makeController();
 
-  for (let index = 0; index < 100; index += 1) {
-    controller.zoomIn();
-  }
+  repeat(100, () => controller.zoomIn());
   expect(camera.zoom).toBe(gameConfig.camera.maxZoom);
 
-  for (let index = 0; index < 100; index += 1) {
-    controller.zoomOut();
-  }
+  repeat(100, () => controller.zoomOut());
   expect(camera.zoom).toBe(gameConfig.camera.minZoom);
 });
 

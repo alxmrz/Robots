@@ -31,15 +31,19 @@ export default class RefiningNeed implements PlannerNeed {
   }
 
   public plan(): boolean {
-    return this.planFactory() || this.planConverter() || this.planProgram();
+    return this.planFactory() || this.planConverterOrProgram();
+  }
+
+  private planConverterOrProgram(): boolean {
+    return this.planConverter() || this.planProgram();
   }
 
   private planFactory(): boolean {
-    if (this.hasBuilding(FACTORY_TYPE) || !this.hasOre()) {
-      return false;
-    }
+    return this.factoryWanted() && this.place(FACTORY_TYPE);
+  }
 
-    return this.place(FACTORY_TYPE);
+  private factoryWanted(): boolean {
+    return !this.hasBuilding(FACTORY_TYPE) && this.hasOre();
   }
 
   private planConverter(): boolean {
@@ -51,11 +55,11 @@ export default class RefiningNeed implements PlannerNeed {
   }
 
   private needsConverter(): boolean {
-    return (
-      !this.hasBuilding(CONVERTER_TYPE) &&
-      this.hasUranium() &&
-      this.needsFuel()
-    );
+    return !this.hasBuilding(CONVERTER_TYPE) && this.hasConverterInputs();
+  }
+
+  private hasConverterInputs(): boolean {
+    return this.hasUranium() && this.needsFuel();
   }
 
   private planProgram(): boolean {
@@ -71,12 +75,12 @@ export default class RefiningNeed implements PlannerNeed {
   }
 
   private missingOrder(factory: Building): ProductionOrderKey | null {
-    if (this.programFull(factory)) {
-      return null;
-    }
-
     const keys = this.world.getFactoryProgram(factory);
 
+    return this.programFull(factory) ? null : this.firstMissing(keys);
+  }
+
+  private firstMissing(keys: ProductionOrderKey[]): ProductionOrderKey | null {
     return this.wantedOrders().find((key) => !keys.includes(key)) ?? null;
   }
 
@@ -85,17 +89,15 @@ export default class RefiningNeed implements PlannerNeed {
   }
 
   private recipeOrders(): ProductionOrderKey[] {
-    const orders: ProductionOrderKey[] = [];
+    return [...this.steelOrders(), ...this.wireOrders()];
+  }
 
-    if (this.needsSteel()) {
-      orders.push("steel");
-    }
+  private steelOrders(): ProductionOrderKey[] {
+    return this.needsSteel() ? ["steel"] : [];
+  }
 
-    if (this.needsWire()) {
-      orders.push("wire");
-    }
-
-    return orders;
+  private wireOrders(): ProductionOrderKey[] {
+    return this.needsWire() ? ["wire"] : [];
   }
 
   private needsSteel(): boolean {

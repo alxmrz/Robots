@@ -44,8 +44,10 @@ function add(buildings: Building[], building: Building): Building {
 }
 
 function take(fuel: number[]): boolean {
-  const current = fuel[0] ?? 0;
+  return burnFuel(fuel, fuel[0] ?? 0);
+}
 
+function burnFuel(fuel: number[], current: number): boolean {
   if (current <= 0) {
     return false;
   }

@@ -13,9 +13,9 @@ interface PlantHarness {
   world: { takeFuel: (building: Building) => boolean };
 }
 
-function makePlant(fuel = 1, state: "active" | "planned" = "active"): PlantHarness {
-  const building = makeBuilding("powerPlant", 10, 10, state);
-  const stash = [fuel];
+function makePlant(fuel?: number, state?: "active" | "planned"): PlantHarness {
+  const building = makeBuilding("powerPlant", 10, 10, stateOrActive(state));
+  const stash = [fuelOrOne(fuel)];
 
   const world = {
     takeFuel: () => take(stash),
@@ -24,9 +24,19 @@ function makePlant(fuel = 1, state: "active" | "planned" = "active"): PlantHarne
   return { plant: new PowerPlant(building), building, fuel: stash, world };
 }
 
-function take(stash: number[]): boolean {
-  const current = stash[0] ?? 0;
+function stateOrActive(state: "active" | "planned" | undefined): "active" | "planned" {
+  return state ?? "active";
+}
 
+function fuelOrOne(fuel: number | undefined): number {
+  return fuel ?? 1;
+}
+
+function take(stash: number[]): boolean {
+  return burnFuel(stash, stash[0] ?? 0);
+}
+
+function burnFuel(stash: number[], current: number): boolean {
   if (current <= 0) {
     return false;
   }

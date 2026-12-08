@@ -68,3 +68,16 @@ test("дубль рудника не ставится", function () {
   expect(resolved).toBe(false);
   expect(minesOf(world)).toHaveLength(1);
 });
+
+test("месторождение под зданием через запрос мира", function () {
+  const world = makeStubPlannerWorld();
+  const mine = makeBuilding("mine", 30, 30, "active");
+  world.map.addBuilding(mine);
+  world.depositUnder = () => new Deposit("iron_ore", 600, [new Point(30, 30)]);
+  world.map.addDeposit(new Deposit("iron_ore", 600, [new Point(40, 40)]));
+
+  const resolved = makeNeed(world).plan();
+
+  expect(resolved).toBe(false);
+  expect(minesOf(world)).toHaveLength(1);
+});

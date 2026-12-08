@@ -7,6 +7,7 @@ import ConstructionTask from "@app/construction/ConstructionTask";
 import gameConfig from "@app/config/gameConfig";
 import { findFreeSpot } from "../../helpers/world";
 import { powerEveryBuilding } from "../../helpers/power";
+import { runTicks } from "../../helpers/loop";
 
 const STEP_MS = 1000;
 const MAX_STEPS = 120;
@@ -55,11 +56,7 @@ function plannedRoad(world: GameWorld, x: number, y: number): ConstructionTask {
 }
 
 function advanceBuilders(world: GameWorld, predicate: () => boolean): boolean {
-  for (let step = 0; step < MAX_STEPS && !predicate(); step += 1) {
-    world.tickBuilders(STEP_MS);
-  }
-
-  return predicate();
+  return runTicks(() => world.tickBuilders(STEP_MS), predicate, MAX_STEPS);
 }
 
 test("стартовая сцена", function () {
@@ -1563,4 +1560,22 @@ test("инструмент не трогает ресурсы поселения
   world.getGodTools().strike(new Point(hq.getX(), hq.getY()));
 
   expect(world.getStorageTotal("stone")).toBe(before);
+});
+
+test("разрушенное здание снимает рейс грузовика на него", function () {
+  const world = makeWorld();
+  const truck = world.getTrucks()[0]!;
+  const target = world.addActiveBuilding("warehouse", new Point(30, 30));
+  truck.assignJob({
+    request: null,
+    type: "stone",
+    source: target,
+    target,
+    amount: 5,
+  });
+  target.damage(target.getMaxHp());
+
+  world.cleanupDestroyed();
+
+  expect(truck.getJob()).toBeNull();
 });

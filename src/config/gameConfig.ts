@@ -189,6 +189,9 @@ export interface GameConfig {
     defaultSpeed: number;
     speeds: number[];
   };
+  performance: {
+    frameBudgetMs: number;
+  };
 }
 
 const gameConfig: GameConfig = {
@@ -416,6 +419,9 @@ const gameConfig: GameConfig = {
   clock: {
     defaultSpeed: 1,
     speeds: [0, 1, 2, 4],
+  },
+  performance: {
+    frameBudgetMs: 16,
   },
 };
 

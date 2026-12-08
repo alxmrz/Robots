@@ -3,6 +3,8 @@ import WorldMap from "@app/world/WorldMap";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
+import { runTicks } from "../helpers/loop";
+import type Building from "@app/buildings/Building";
 
 const TICK_MS = 500;
 const MAX_TICKS = 8000;
@@ -31,11 +33,7 @@ function disablePlanner(world: GameWorld): void {
 }
 
 function runUntil(world: GameWorld, predicate: () => boolean): boolean {
-  for (let tick = 0; tick < MAX_TICKS && !predicate(); tick += 1) {
-    world.update(TICK_MS);
-  }
-
-  return predicate();
+  return runTicks(() => world.update(TICK_MS), predicate, MAX_TICKS);
 }
 
 /**
@@ -72,12 +70,8 @@ test("АЭС → ЛЭП → рудник", function () {
 
 test("дефицит останавливает рудник, завод работает", function () {
   const world = makeWorld();
-  placeGrid(world);
-  const mine = world.addActiveBuilding("mine", new Point(LINE.getX(), LINE.getY() + 3));
-  const factory = world.addActiveBuilding(
-    "factory",
-    new Point(LINE.getX(), LINE.getY() + 1)
-  );
+  const { mine, factory } = placeConsumers(world);
+
   drainFuel(world);
 
   world.tickPower(TICK_MS);
@@ -85,9 +79,21 @@ test("дефицит останавливает рудник, завод раб�
   expect(world.isPowered(factory)).toBe(true);
   expect(world.isPowered(mine)).toBe(false);
   expect(world.getPowerInfo().consumption).toBe(
-    (gameConfig.energy.consumption.factory ?? 0) + (gameConfig.energy.consumption.mine ?? 0)
+    demand("factory") + demand("mine")
   );
 });
+
+function demand(type: "factory" | "mine"): number {
+  return gameConfig.energy.consumption[type] ?? 0;
+}
+
+function placeConsumers(world: GameWorld): { mine: Building; factory: Building } {
+  placeGrid(world);
+  const mine = world.addActiveBuilding("mine", new Point(LINE.getX(), LINE.getY() + 3));
+  const factory = world.addActiveBuilding("factory", new Point(LINE.getX(), LINE.getY() + 1));
+
+  return { mine, factory };
+}
 
 test("без топлива сеть на батарее", function () {
   const world = makeWorld();

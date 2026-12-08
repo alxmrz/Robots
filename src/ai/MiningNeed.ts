@@ -71,7 +71,7 @@ export default class MiningNeed implements PlannerNeed {
   }
 
   private depositUnder(building: Building): Deposit | null {
-    return this.world.getMap().getDepositAt(building.getX(), building.getY());
+    return this.world.depositUnder(building);
   }
 
   private isDepositOf(deposit: Deposit | null, type: ResourceType): boolean {

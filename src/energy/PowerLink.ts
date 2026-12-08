@@ -38,6 +38,10 @@ export default class PowerLink {
       throw new Error("здание не участвует в связи");
     }
 
+    return this.partner(building);
+  }
+
+  private partner(building: Building): Building {
     return building === this.first ? this.second : this.first;
   }
 

@@ -17,6 +17,7 @@ import type { PlannerNeed } from "@app/ai/PlannerNeed";
 import type Building from "@app/buildings/Building";
 import type Builder from "@app/units/Builder";
 import type Truck from "@app/units/Truck";
+import { footprint } from "../../helpers/grid";
 
 /**
  * Сценарии дословно из `specs/ai-planner/spec.md`: имя теста совпадает с именем
@@ -430,14 +431,3 @@ function touchesFootprint(
   );
 }
 
-function footprint(spot: Point, definition: { getWidth(): number; getHeight(): number }): Point[] {
-  const cells: Point[] = [];
-
-  for (let dy = 0; dy < definition.getHeight(); dy += 1) {
-    for (let dx = 0; dx < definition.getWidth(); dx += 1) {
-      cells.push(new Point(spot.getX() + dx, spot.getY() + dy));
-    }
-  }
-
-  return cells;
-}

@@ -70,7 +70,11 @@ export default abstract class Producer {
   }
 
   private isTicking(elapsedMs: number): boolean {
-    return this.isActive() && elapsedMs > ZERO && this.isPowered();
+    return this.canTick(elapsedMs) && this.isPowered();
+  }
+
+  private canTick(elapsedMs: number): boolean {
+    return this.isActive() && elapsedMs > ZERO;
   }
 
   private isPowered(): boolean {
@@ -86,7 +90,15 @@ export default abstract class Producer {
   }
 
   private canReset(): boolean {
-    return this.current !== null && this.isActive() && !this.isPowered();
+    return this.hasCycle() && this.isUnpowered();
+  }
+
+  private hasCycle(): boolean {
+    return this.current !== null && this.isActive();
+  }
+
+  private isUnpowered(): boolean {
+    return !this.isPowered();
   }
 
   private advance(elapsedMs: number): void {

@@ -16,11 +16,11 @@ export default class ConverterProduction extends Producer {
   public constructor(
     building: Building,
     world: ProductionWorld,
-    catalog: OrderCatalog = new OrderCatalog(),
-    bufferCapacity: number = gameConfig.production.converter.bufferCapacity
+    catalog?: OrderCatalog,
+    bufferCapacity?: number
   ) {
-    super(building, world, bufferCapacity);
-    this.catalog = catalog;
+    super(building, world, bufferSize(bufferCapacity));
+    this.catalog = catalog ?? new OrderCatalog();
   }
 
   protected nextOrder(): ProductionOrder | null {
@@ -30,4 +30,8 @@ export default class ConverterProduction extends Producer {
   protected onOrderFinished(): void {
     // Цикл повторяется сам: следующего заказа в программе нет.
   }
+}
+
+function bufferSize(capacity: number | undefined): number {
+  return capacity ?? gameConfig.production.converter.bufferCapacity;
 }

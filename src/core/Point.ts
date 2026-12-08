@@ -25,10 +25,10 @@ export default class Point {
   }
 
   public equals(other: unknown): boolean {
-    if (!(other instanceof Point)) {
-      return false;
-    }
+    return other instanceof Point && this.sameCoordinates(other);
+  }
 
+  private sameCoordinates(other: Point): boolean {
     return this.x === other.getX() && this.y === other.getY();
   }
 }

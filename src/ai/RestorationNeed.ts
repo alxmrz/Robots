@@ -57,9 +57,13 @@ export default class RestorationNeed implements PlannerNeed {
   }
 
   private placeRebuild(type: BuildingType): boolean {
-    const spot = this.isMine(type) ? this.depositSpot() : this.freeSpot(type);
+    const spot = this.rebuildSpot(type);
 
     return spot !== null && this.place(type, spot);
+  }
+
+  private rebuildSpot(type: BuildingType): Point | null {
+    return this.isMine(type) ? this.depositSpot() : this.freeSpot(type);
   }
 
   private place(type: BuildingType, spot: Point): boolean {
@@ -129,11 +133,15 @@ export default class RestorationNeed implements PlannerNeed {
   }
 
   private isActiveDamaged(building: Building): boolean {
-    return (
-      building.getState() === "active" &&
-      building.getHp() > 0 &&
-      building.getHp() < building.getMaxHp()
-    );
+    return this.isStanding(building) && this.isHurt(building);
+  }
+
+  private isStanding(building: Building): boolean {
+    return building.getState() === "active" && building.getHp() > 0;
+  }
+
+  private isHurt(building: Building): boolean {
+    return building.getHp() < building.getMaxHp();
   }
 
   private hasRepairTask(building: Building): boolean {

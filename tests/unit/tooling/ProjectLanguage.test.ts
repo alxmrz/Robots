@@ -110,6 +110,21 @@ test("покрытие считается по .ts и держит порог 10
   });
 });
 
+test("порог покрытия не ниже 100", function () {
+  const { jest } = readPackage();
+  const threshold = jest.coverageThreshold.global;
+
+  ["statements", "branches", "functions", "lines"].forEach((metric) => {
+    expect(threshold[metric]).toBeGreaterThanOrEqual(100);
+  });
+});
+
+test("предел сложности 2 в линтере", function () {
+  const lintConfig = readFileSync(path.join(ROOT, "eslint.config.mjs"), "utf8");
+
+  expect(lintConfig).toMatch(/const COMPLEXITY_LIMIT = 2;/);
+});
+
 test("jest трансформирует .ts", function () {
   const { jest } = readPackage();
   const babelConfig = readFileSync(path.join(ROOT, "babel.config.js"), "utf8");

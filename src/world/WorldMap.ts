@@ -79,11 +79,15 @@ export default class WorldMap {
       return null;
     }
 
-    return this.tileAt(x, y);
+    return this.cellAt(x, y);
   }
 
-  private tileAt(x: number, y: number): Tile | null {
-    return this.tiles[y]?.[x] ?? null;
+  /**
+   * Клетка по координатам внутри карты: `getTile` уже проверил границы, а сетка
+   * создаётся целиком, поэтому элемент по этим индексам существует.
+   */
+  private cellAt(x: number, y: number): Tile {
+    return (this.tiles[y] as Tile[])[x] as Tile;
   }
 
   public isFree(x: number, y: number): boolean {
@@ -101,13 +105,21 @@ export default class WorldMap {
   public occupy(x: number, y: number): boolean {
     const tile = this.getTile(x, y);
 
-    if (!tile || tile.isOccupied()) {
+    return this.claim(tile);
+  }
+
+  private claim(tile: Tile | null): boolean {
+    if (this.isTaken(tile)) {
       return false;
     }
 
-    tile.occupy();
+    (tile as Tile).occupy();
 
     return true;
+  }
+
+  private isTaken(tile: Tile | null): boolean {
+    return tile === null || tile.isOccupied();
   }
 
   public cellToPixels(x: number, y: number): Point {
@@ -227,10 +239,10 @@ export default class WorldMap {
   }
 
   public isStartZone(x: number, y: number): boolean {
-    if (!this.isInBounds(x, y)) {
-      return false;
-    }
+    return this.isInBounds(x, y) && this.withinStart(x, y);
+  }
 
+  private withinStart(x: number, y: number): boolean {
     const { x: startX, y: startY, width, height } = this.startZone;
 
     return this.isWithinStart(x, startX, width) && this.isWithinStart(y, startY, height);

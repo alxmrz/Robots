@@ -55,9 +55,13 @@ export default class Builder extends Unit {
   public override setPath(cells: Point[]): void {
     super.setPath(cells);
 
-    if (!this.task && cells.length > 1) {
+    if (this.walksWithoutTask(cells)) {
       this.state = "moving";
     }
+  }
+
+  private walksWithoutTask(cells: Point[]): boolean {
+    return !this.task && cells.length > 1;
   }
 
   public override update(elapsedMs: number): void {

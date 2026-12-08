@@ -19,6 +19,11 @@ interface PoleCandidate {
   distance: number;
 }
 
+interface BudgetProgress {
+  placed: Point[];
+  count: number;
+}
+
 type SnapStep = (raw: Point, current: Point) => Point | null;
 
 /**
@@ -65,20 +70,36 @@ export default class PowerLinePlanner {
   }
 
   private limitedNew(cells: Point[], map: PowerLineMap, poles: number): Point[] {
-    const limited: Point[] = [];
-    let newCount = 0;
+    return this.limitByBudget(cells, map, poles, { placed: [] as Point[], count: 0 }).placed;
+  }
 
-    for (const cell of cells) {
-      const free = this.isOpen(map, cell);
+  private limitByBudget(
+    cells: Point[],
+    map: PowerLineMap,
+    poles: number,
+    progress: BudgetProgress
+  ): BudgetProgress {
+    const [cell, ...rest] = cells;
 
-      if (this.withinBudget(free, newCount, poles)) {
-        limited.push(cell);
-      }
-
-      newCount += this.newPoleCount(free);
+    if (!cell) {
+      return progress;
     }
 
-    return limited;
+    return this.limitByBudget(rest, map, poles, this.takeCell(cell, map, poles, progress));
+  }
+
+  private takeCell(
+    cell: Point,
+    map: PowerLineMap,
+    poles: number,
+    progress: BudgetProgress
+  ): BudgetProgress {
+    const free = this.isOpen(map, cell);
+    const placed = this.withinBudget(free, progress.count, poles)
+      ? [...progress.placed, cell]
+      : progress.placed;
+
+    return { placed, count: progress.count + this.newPoleCount(free) };
   }
 
   private withinBudget(isNew: boolean, placed: number, poles: number): boolean {
@@ -104,10 +125,20 @@ export default class PowerLinePlanner {
     range: number,
     firstPole: boolean
   ): Point[] {
-    const steps = firstPole ? this.firstStep(from, target, snap, range) : [];
+    const steps = this.startingSteps(from, target, snap, range, firstPole);
     const current = steps[steps.length - 1] ?? from;
 
     return steps.concat(this.extendUntilCovered(current, target, snap, range));
+  }
+
+  private startingSteps(
+    from: Point,
+    target: Point,
+    snap: SnapStep,
+    range: number,
+    firstPole: boolean
+  ): Point[] {
+    return firstPole ? this.firstStep(from, target, snap, range) : [];
   }
 
   private firstStep(from: Point, target: Point, snap: SnapStep, range: number): Point[] {
@@ -123,26 +154,51 @@ export default class PowerLinePlanner {
     range: number
   ): Point[] {
     const steps: Point[] = [];
-    let current = from;
 
-    while (!this.covers(current, target)) {
-      const next = this.advance(current, target, snap, range);
-
-      if (!next) {
-        return steps;
-      }
-
-      steps.push(next);
-      current = next;
-    }
+    this.extend(steps, from, target, snap, range);
 
     return steps;
+  }
+
+  private extend(
+    steps: Point[],
+    current: Point,
+    target: Point,
+    snap: SnapStep,
+    range: number
+  ): void {
+    const next = this.covers(current, target)
+      ? null
+      : this.advance(current, target, snap, range);
+
+    this.pushNext(steps, next, target, snap, range);
+  }
+
+  private pushNext(
+    steps: Point[],
+    next: Point | null,
+    target: Point,
+    snap: SnapStep,
+    range: number
+  ): void {
+    if (next) {
+      steps.push(next);
+      this.extend(steps, next, target, snap, range);
+    }
   }
 
   private advance(current: Point, target: Point, snap: SnapStep, range: number): Point | null {
     const next = snap(this.pointTowards(current, target, range), current);
 
-    return next && this.progresses(current, next, target) ? next : null;
+    return this.onlyIfCloser(current, next, target);
+  }
+
+  private onlyIfCloser(current: Point, next: Point | null, target: Point): Point | null {
+    return next === null ? null : this.closerOrNull(current, next, target);
+  }
+
+  private closerOrNull(current: Point, next: Point, target: Point): Point | null {
+    return this.progresses(current, next, target) ? next : null;
   }
 
   private progresses(current: Point, next: Point, target: Point): boolean {
@@ -169,14 +225,19 @@ export default class PowerLinePlanner {
     current: Point,
     range: number
   ): Point | null {
-    const candidate = this.candidatesInRange(raw, range).find(
-      (entry) =>
-        this.isUsable(map, entry.cell) &&
-        !entry.cell.equals(current) &&
-        this.reaches(current, entry.cell, range)
+    const candidate = this.candidatesInRange(raw, range).find((entry) =>
+      this.usableFrom(map, entry.cell, current, range)
     );
 
     return candidate ? candidate.cell : null;
+  }
+
+  private usableFrom(map: PowerLineMap, cell: Point, current: Point, range: number): boolean {
+    return this.isUsable(map, cell) && this.isReachable(cell, current, range);
+  }
+
+  private isReachable(cell: Point, current: Point, range: number): boolean {
+    return !cell.equals(current) && this.reaches(current, cell, range);
   }
 
   private reaches(from: Point, to: Point, range: number): boolean {
@@ -194,13 +255,38 @@ export default class PowerLinePlanner {
   private candidatesInRange(center: Point, radius: number): PoleCandidate[] {
     const candidates: PoleCandidate[] = [];
 
-    for (let dy = -radius; dy <= radius; dy += 1) {
-      for (let dx = -radius; dx <= radius; dx += 1) {
-        this.pushCandidate(candidates, center, dx, dy, radius);
-      }
-    }
+    this.collectRows(candidates, center, radius, -radius);
 
     return candidates.sort((first, second) => this.compareCandidates(first, second));
+  }
+
+  private collectRows(
+    candidates: PoleCandidate[],
+    center: Point,
+    radius: number,
+    dy: number
+  ): void {
+    if (dy > radius) {
+      return;
+    }
+
+    this.collectRow(candidates, center, radius, dy, -radius);
+    this.collectRows(candidates, center, radius, dy + 1);
+  }
+
+  private collectRow(
+    candidates: PoleCandidate[],
+    center: Point,
+    radius: number,
+    dy: number,
+    dx: number
+  ): void {
+    if (dx > radius) {
+      return;
+    }
+
+    this.pushCandidate(candidates, center, dx, dy, radius);
+    this.collectRow(candidates, center, radius, dy, dx + 1);
   }
 
   private pushCandidate(

@@ -4,7 +4,7 @@ import vue from "eslint-plugin-vue";
 import jest from "eslint-plugin-jest";
 import globals from "globals";
 
-const COMPLEXITY_LIMIT = 3;
+const COMPLEXITY_LIMIT = 2;
 
 const SHARED_RULES = {
   complexity: ["error", COMPLEXITY_LIMIT],

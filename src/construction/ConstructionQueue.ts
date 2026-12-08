@@ -74,21 +74,23 @@ export default class ConstructionQueue {
 }
 
 function compareEntries(first: QueueEntry, second: QueueEntry): number {
-  const keys = entryKeys(first);
-  const other = entryKeys(second);
-  const position = firstDifference(keys, other);
+  const kind = compareKind(first, second);
 
-  return (keys[position] ?? 0) - (other[position] ?? 0);
+  return kind !== 0 ? kind : compareRest(first, second);
 }
 
-function firstDifference(keys: number[], other: number[]): number {
-  const index = keys.findIndex((value, position) => value !== other[position]);
+function compareRest(first: QueueEntry, second: QueueEntry): number {
+  const priority = comparePriority(first, second);
 
-  return Math.max(index, 0);
+  return priority !== 0 ? priority : first.seq - second.seq;
 }
 
-function entryKeys(entry: QueueEntry): number[] {
-  return [kindRank(entry.task), -entry.task.getPriority(), entry.seq];
+function compareKind(first: QueueEntry, second: QueueEntry): number {
+  return kindRank(first.task) - kindRank(second.task);
+}
+
+function comparePriority(first: QueueEntry, second: QueueEntry): number {
+  return second.task.getPriority() - first.task.getPriority();
 }
 
 function kindRank(task: ConstructionTask): number {

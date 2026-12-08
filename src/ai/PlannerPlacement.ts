@@ -83,11 +83,15 @@ export default class PlannerPlacement {
   }
 
   private depositCellFits(definition: BuildingDefinition, cell: Point): boolean {
-    return (
-      this.placement.canPlace(definition, cell.getX(), cell.getY()) &&
-      this.map.getBuildingAt(cell.getX(), cell.getY()) === null &&
-      this.hasFreeNeighbor(cell)
-    );
+    return this.placement.canPlace(definition, cell.getX(), cell.getY()) && this.isOpenForMine(cell);
+  }
+
+  private isOpenForMine(cell: Point): boolean {
+    return this.hasNoBuilding(cell) && this.hasFreeNeighbor(cell);
+  }
+
+  private hasNoBuilding(cell: Point): boolean {
+    return this.map.getBuildingAt(cell.getX(), cell.getY()) === null;
   }
 
   private hasFreeNeighbor(cell: Point): boolean {
@@ -147,14 +151,10 @@ export default class PlannerPlacement {
   }
 
   private allCells(): Point[] {
-    const cells: Point[] = [];
+    return Array.from({ length: this.map.getHeightTiles() }, (_, y) => this.rowCells(y)).flat();
+  }
 
-    for (let y = 0; y < this.map.getHeightTiles(); y += 1) {
-      for (let x = 0; x < this.map.getWidthTiles(); x += 1) {
-        cells.push(new Point(x, y));
-      }
-    }
-
-    return cells;
+  private rowCells(y: number): Point[] {
+    return Array.from({ length: this.map.getWidthTiles() }, (_, x) => new Point(x, y));
   }
 }

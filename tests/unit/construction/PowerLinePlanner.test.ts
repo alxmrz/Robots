@@ -6,6 +6,8 @@ import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
 import { makeBuilding } from "../../helpers/buildings";
 import type Building from "@app/buildings/Building";
+import { blockSquare } from "../../helpers/grid";
+import type { PowerLineMap } from "@app/construction/PowerLinePlanner";
 
 const registry = new BuildingRegistry();
 const RANGE = gameConfig.energy.powerLinkRangeTiles;
@@ -112,10 +114,30 @@ test("бюджет ноль — опор нет", function () {
   expect(queue.isEmpty()).toBe(true);
 });
 
-function blockSquare(map: WorldMap, center: Point, radius: number): void {
-  for (let dy = -radius; dy <= radius; dy += 1) {
-    for (let dx = -radius; dx <= radius; dx += 1) {
-      map.occupy(center.getX() + dx, center.getY() + dy);
-    }
-  }
+
+test("шаг, уводящий от цели, трассу не продолжает", function () {
+  const planner = new PowerLinePlanner(registry);
+  const queue = new ConstructionQueue();
+  const map = freeCellsMap([new Point(44, 47)], new Point(40, 40));
+  const target = makeBuilding("mine", 47, 40, "active");
+
+  expect(planner.plan(map, queue, new Point(40, 40), target, RANGE)).toHaveLength(0);
+  expect(queue.isEmpty()).toBe(true);
+});
+
+function freeCellsMap(cells: Point[], poleAt?: Point): PowerLineMap {
+  return {
+    isInBounds: () => true,
+    isFree: (x, y) => cells.some((cell) => cell.equals(new Point(x, y))),
+    getBuildingAt: (x, y) => buildingAtPole(poleAt, x, y),
+    addBuilding: () => undefined,
+  };
+}
+
+function buildingAtPole(poleAt: Point | undefined, x: number, y: number): Building | null {
+  return isPoleAt(poleAt, x, y) ? makeBuilding("powerLine", x, y) : null;
+}
+
+function isPoleAt(poleAt: Point | undefined, x: number, y: number): boolean {
+  return poleAt !== undefined && poleAt.equals(new Point(x, y));
 }

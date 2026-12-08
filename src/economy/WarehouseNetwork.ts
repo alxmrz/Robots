@@ -32,7 +32,9 @@ export default class WarehouseNetwork {
   }
 
   public getStoreInfo(building: Building): ResourceStoreInfo | null {
-    return this.getStore(building)?.getInfo() ?? null;
+    const store = this.getStore(building);
+
+    return store ? store.getInfo() : null;
   }
 
   public getStores(): ResourceStore[] {

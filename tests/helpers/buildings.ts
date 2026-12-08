@@ -14,11 +14,15 @@ export function definition(type: BuildingType): BuildingDefinition {
 
 export function makeBuilding(
   type: BuildingType,
-  x: number = DEFAULT_POSITION,
-  y: number = DEFAULT_POSITION,
+  x?: number,
+  y?: number,
   state?: BuildingState
 ): Building {
-  return new Building(definition(type), x, y, resolveState(state));
+  return new Building(definition(type), coordinate(x), coordinate(y), resolveState(state));
+}
+
+function coordinate(value: number | undefined): number {
+  return value ?? DEFAULT_POSITION;
 }
 
 function resolveState(state: BuildingState | undefined): BuildingState {

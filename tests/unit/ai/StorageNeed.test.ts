@@ -6,6 +6,7 @@ import { makeStubPlannerWorld } from "../../helpers/planner";
 import type { PlannerStubWorld } from "../../helpers/planner";
 import type { BuildingType } from "@app/buildings/BuildingType";
 import type { BuildingState } from "@app/buildings/Building";
+import { fillMap } from "../../helpers/grid";
 
 function makeNeed(
   options: Parameters<typeof makeStubPlannerWorld>[0] = {}
@@ -78,15 +79,8 @@ test("ресурсов на смету хватает — склад стави�
 
 test("без места склад не ставится", function () {
   const { need, world } = makeNeed({ capacity: 100, stock: { stone: 90, steel: 100 } });
-  fillMap(world);
+  fillMap(world.map);
 
   expect(need.plan()).toBe(false);
 });
 
-function fillMap(world: PlannerStubWorld): void {
-  for (let y = 0; y < world.map.getHeightTiles(); y += 1) {
-    for (let x = 0; x < world.map.getWidthTiles(); x += 1) {
-      world.map.occupy(x, y);
-    }
-  }
-}

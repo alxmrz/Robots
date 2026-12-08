@@ -12,19 +12,25 @@ import type { PowerConsumer } from "@app/energy/PowerInfo";
  */
 export default class PowerAllocator {
   public allocate(consumers: PowerConsumer[], supply: number): Set<Building> {
-    const powered = new Set<Building>();
-    let remaining = supply;
+    const sorted = sortConsumers(consumers);
 
-    for (const consumer of sortConsumers(consumers)) {
-      if (remaining < consumer.consumption) {
-        break;
-      }
+    return new Set(this.affordable(sorted, supply).map((consumer) => consumer.building));
+  }
 
-      powered.add(consumer.building);
-      remaining -= consumer.consumption;
-    }
+  private affordable(consumers: PowerConsumer[], supply: number): PowerConsumer[] {
+    const first = consumers[0];
 
-    return powered;
+    return first === undefined ? [] : this.affordableFrom(first, consumers.slice(1), supply);
+  }
+
+  private affordableFrom(
+    first: PowerConsumer,
+    rest: PowerConsumer[],
+    supply: number
+  ): PowerConsumer[] {
+    return supply < first.consumption
+      ? []
+      : [first, ...this.affordable(rest, supply - first.consumption)];
   }
 }
 

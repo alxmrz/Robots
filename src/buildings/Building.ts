@@ -80,15 +80,13 @@ export default class Building {
   }
 
   public getCells(): Point[] {
-    const cells: Point[] = [];
+    const rows = Array.from({ length: this.getHeight() }, (_, dy) => this.rowCells(dy));
 
-    for (let dy = 0; dy < this.getHeight(); dy += 1) {
-      for (let dx = 0; dx < this.getWidth(); dx += 1) {
-        cells.push(new Point(this.x + dx, this.y + dy));
-      }
-    }
+    return rows.flat();
+  }
 
-    return cells;
+  private rowCells(dy: number): Point[] {
+    return Array.from({ length: this.getWidth() }, (_, dx) => new Point(this.x + dx, this.y + dy));
   }
 
   public damage(amount: number): number {

@@ -4,14 +4,20 @@ import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
 import { makeBuilding } from "../../helpers/buildings";
 import { makeStubWorld } from "../../helpers/production";
+import type Building from "@app/buildings/Building";
 
 const STEEL_MS = gameConfig.production.recipes.steel!.seconds * 1000;
 
-function makeFactory(
-  world = makeStubWorld({ stock: { iron_ore: 5 } }),
-  building = makeBuilding("factory")
-): FactoryProduction {
-  return new FactoryProduction(building, world);
+function makeFactory(world?: ReturnType<typeof makeStubWorld>, building?: Building): FactoryProduction {
+  return new FactoryProduction(buildingOrFactory(building), worldOrIron(world));
+}
+
+function buildingOrFactory(building: Building | undefined): Building {
+  return building ?? makeBuilding("factory");
+}
+
+function worldOrIron(world: ReturnType<typeof makeStubWorld> | undefined) {
+  return world ?? makeStubWorld({ stock: { iron_ore: 5 } });
 }
 
 test("цикл стали списывает вход", function () {

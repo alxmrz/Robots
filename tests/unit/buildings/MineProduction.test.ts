@@ -10,18 +10,30 @@ const INTERVAL_MS = gameConfig.production.mine.seconds * 1000;
 const MINE_AMOUNT = gameConfig.production.mine.amount;
 const CAPACITY = gameConfig.production.mine.bufferCapacity;
 
-function makeMine(amount = 600, capacity = CAPACITY): {
+function makeMine(amount?: number, capacity?: number): {
   mine: MineProduction;
   deposit: Deposit;
   buffer: ResourceStore;
 } {
-  const map = new WorldMap();
-  const deposit = new Deposit("stone", amount, [new Point(20, 20)]);
-  map.addDeposit(deposit);
-  const building = makeBuilding("mine", 20, 20, "active");
-  const mine = new MineProduction(building, deposit, capacity);
+  const deposit = depositOf(orAmount(amount));
+  const mine = new MineProduction(makeBuilding("mine", 20, 20, "active"), deposit, orCapacity(capacity));
 
   return { mine, deposit, buffer: mine.getBuffer() };
+}
+
+function orAmount(amount: number | undefined): number {
+  return amount ?? 600;
+}
+
+function orCapacity(capacity: number | undefined): number {
+  return capacity ?? CAPACITY;
+}
+
+function depositOf(amount: number): Deposit {
+  const deposit = new Deposit("stone", amount, [new Point(20, 20)]);
+  new WorldMap().addDeposit(deposit);
+
+  return deposit;
 }
 
 test("добыча за интервал идёт в локальный буфер", function () {

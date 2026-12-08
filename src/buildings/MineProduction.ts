@@ -66,19 +66,23 @@ export default class MineProduction {
     this.elapsedMs = 0;
   }
 
-  public update(elapsedMs: number, powered: boolean = true): void {
-    if (this.isTicking(elapsedMs, powered)) {
+  public update(elapsedMs: number, powered?: boolean): void {
+    if (this.isTicking(elapsedMs, this.isPowered(powered))) {
       this.elapsedMs += elapsedMs;
       this.produceIntervals();
     }
   }
 
-  private isTicking(elapsedMs: number, powered: boolean): boolean {
-    return this.isActive() && this.canTick(elapsedMs, powered);
+  private isPowered(powered: boolean | undefined): boolean {
+    return powered ?? true;
   }
 
-  private canTick(elapsedMs: number, powered: boolean): boolean {
-    return powered && elapsedMs > 0;
+  private isTicking(elapsedMs: number, powered: boolean): boolean {
+    return powered && this.canTick(elapsedMs);
+  }
+
+  private canTick(elapsedMs: number): boolean {
+    return this.isActive() && elapsedMs > 0;
   }
 
   private produceIntervals(): void {
@@ -95,9 +99,13 @@ export default class MineProduction {
   }
 
   private resetIfBlocked(): void {
-    if (this.isIntervalReady() && !this.canProduce()) {
+    if (this.isStalled()) {
       this.elapsedMs = 0;
     }
+  }
+
+  private isStalled(): boolean {
+    return this.isIntervalReady() && !this.canProduce();
   }
 
   private isActive(): boolean {

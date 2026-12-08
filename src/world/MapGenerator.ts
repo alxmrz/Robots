@@ -60,40 +60,63 @@ export default class MapGenerator {
   }
 
   private tryRandomPlacements(): Point[] | null {
-    for (let attempt = 0; attempt < gameConfig.world.depositPlacementAttempts; attempt += 1) {
-      const cells = this.buildDiamond(
-        this.random.nextInt(this.radius, this.map.getWidthTiles() - 1 - this.radius),
-        this.random.nextInt(this.radius, this.map.getHeightTiles() - 1 - this.radius)
-      );
+    return this.randomAttempt(0);
+  }
 
-      if (this.isPlacementFree(cells)) {
-        return cells;
-      }
+  private randomAttempt(attempt: number): Point[] | null {
+    if (attempt >= gameConfig.world.depositPlacementAttempts) {
+      return null;
     }
 
-    return null;
+    return this.placementOrRetry(attempt);
+  }
+
+  private placementOrRetry(attempt: number): Point[] | null {
+    const center = this.randomCenter();
+    const cells = this.buildDiamond(center.getX(), center.getY());
+
+    return this.isPlacementFree(cells) ? cells : this.randomAttempt(attempt + 1);
+  }
+
+  private randomCenter(): Point {
+    return new Point(
+      this.random.nextInt(this.radius, this.map.getWidthTiles() - 1 - this.radius),
+      this.random.nextInt(this.radius, this.map.getHeightTiles() - 1 - this.radius)
+    );
   }
 
   private findDeterministicPlacement(): Point[] | null {
-    for (let y = this.radius; y < this.map.getHeightTiles() - this.radius; y += 1) {
-      const cells = this.findPlacementInRow(y);
-      if (cells) {
-        return cells;
-      }
-    }
+    return this.rowScan(this.radius);
+  }
 
-    return null;
+  private rowScan(y: number): Point[] | null {
+    return this.hasRowLeft(y) ? this.rowPlacement(y) : null;
+  }
+
+  private rowPlacement(y: number): Point[] | null {
+    return this.findPlacementInRow(y) ?? this.rowScan(y + 1);
+  }
+
+  private hasRowLeft(y: number): boolean {
+    return y < this.map.getHeightTiles() - this.radius;
   }
 
   private findPlacementInRow(y: number): Point[] | null {
-    for (let x = this.radius; x < this.map.getWidthTiles() - this.radius; x += 1) {
-      const cells = this.buildDiamond(x, y);
-      if (this.isPlacementFree(cells)) {
-        return cells;
-      }
+    return this.colScan(y, this.radius);
+  }
+
+  private colScan(y: number, x: number): Point[] | null {
+    if (x >= this.map.getWidthTiles() - this.radius) {
+      return null;
     }
 
-    return null;
+    return this.rowMatch(y, x);
+  }
+
+  private rowMatch(y: number, x: number): Point[] | null {
+    const cells = this.buildDiamond(x, y);
+
+    return this.isPlacementFree(cells) ? cells : this.colScan(y, x + 1);
   }
 
   private buildDiamond(centerX: number, centerY: number): Point[] {
@@ -114,15 +137,17 @@ export default class MapGenerator {
   }
 
   private isCellFree(cell: Point): boolean {
-    if (!this.map.isInBounds(cell.getX(), cell.getY())) {
-      return false;
-    }
+    return (
+      this.map.isInBounds(cell.getX(), cell.getY()) &&
+      this.isOutsideStart(cell)
+    );
+  }
 
-    if (!this.map.isFree(cell.getX(), cell.getY())) {
-      return false;
-    }
-
-    return !this.map.isStartZone(cell.getX(), cell.getY());
+  private isOutsideStart(cell: Point): boolean {
+    return (
+      this.map.isFree(cell.getX(), cell.getY()) &&
+      !this.map.isStartZone(cell.getX(), cell.getY())
+    );
   }
 
   private createDeposit(resourceType: ResourceType, cells: Point[]): Deposit {

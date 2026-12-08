@@ -28,6 +28,14 @@ function isOrthogonal(path: Point[]): boolean {
   });
 }
 
+function isInsideColumn(cell: Point): boolean {
+  return cell.getX() === 2 && insideRow(cell);
+}
+
+function insideRow(cell: Point): boolean {
+  return cell.getY() <= 2 && cell.getY() >= 0;
+}
+
 function found(result: PathResult | null): PathResult {
   if (!result) {
     throw new Error("ожидался путь");
@@ -67,9 +75,7 @@ test("обход препятствия", function () {
   const result = found(finder.findPath(new Point(0, 0), new Point(4, 0)));
 
   expect(result).not.toBeNull();
-  result.path.forEach((cell) => {
-    expect(cell.getX() === 2 && cell.getY() <= 2 && cell.getY() >= 0).toBe(false);
-  });
+  result.path.forEach((cell) => expect(isInsideColumn(cell)).toBe(false));
   expect(isOrthogonal(result.path)).toBe(true);
 });
 

@@ -7,6 +7,7 @@ import Truck from "@app/units/Truck";
 import gameConfig from "@app/config/gameConfig";
 import { makeBuilding } from "../helpers/buildings";
 import { findFreeSpot } from "../helpers/world";
+import { runTicks } from "../helpers/loop";
 
 const STEP_MS = 1000;
 const TICK_MS = 1;
@@ -20,11 +21,7 @@ function makeWorld(): GameWorld {
 
 
 function advanceBuilders(world: GameWorld, predicate: () => boolean): boolean {
-  for (let step = 0; step < MAX_STEPS && !predicate(); step += 1) {
-    world.tickBuilders(STEP_MS);
-  }
-
-  return predicate();
+  return runTicks(() => world.tickBuilders(STEP_MS), predicate, MAX_STEPS);
 }
 
 function routeCells(): Point[] {
@@ -32,14 +29,25 @@ function routeCells(): Point[] {
 }
 
 function travelTicks(truck: Truck): number {
-  let ticks = 0;
+  return ticksUntil(() => truck.update(TICK_MS), () => truck.hasArrived(), MAX_TICKS);
+}
 
-  while (!truck.hasArrived() && ticks < MAX_TICKS) {
-    truck.update(TICK_MS);
-    ticks += 1;
-  }
+function ticksUntil(tick: () => void, done: () => boolean, limit: number): number {
+  return countTicks(tick, done, limit, 0);
+}
 
-  return ticks;
+function countTicks(tick: () => void, done: () => boolean, limit: number, spent: number): number {
+  return finished(done, limit, spent) ? spent : tickAndRecount(tick, done, limit, spent);
+}
+
+function finished(done: () => boolean, limit: number, spent: number): boolean {
+  return done() || spent >= limit;
+}
+
+function tickAndRecount(tick: () => void, done: () => boolean, limit: number, spent: number): number {
+  tick();
+
+  return countTicks(tick, done, limit, spent + 1);
 }
 
 function buildRoad(world: GameWorld): Building {

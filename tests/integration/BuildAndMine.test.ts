@@ -4,6 +4,7 @@ import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
 import { powerEveryBuilding } from "../helpers/power";
+import { runTicks } from "../helpers/loop";
 
 const TICK_MS = 500;
 const MAX_TICKS = 3000;
@@ -19,11 +20,7 @@ function makeWorld(): GameWorld {
 }
 
 function runUntil(world: GameWorld, predicate: () => boolean): boolean {
-  for (let tick = 0; tick < MAX_TICKS && !predicate(); tick += 1) {
-    world.update(TICK_MS);
-  }
-
-  return predicate();
+  return runTicks(() => world.update(TICK_MS), predicate, MAX_TICKS);
 }
 
 function mineBuilding(world: GameWorld) {

@@ -50,7 +50,7 @@ export default class GodTools {
   }
 
   public canStrike(target: Point): boolean {
-    return this.world.getMap().isInBounds(target.getX(), target.getY());
+    return this.world.inBounds(target.getX(), target.getY());
   }
 
   /**
@@ -61,29 +61,36 @@ export default class GodTools {
     const building = this.buildingAt(target);
     const result = this.demolishResult(target, building);
 
-    if (building && result === "ok") {
-      this.demolitions.push(building);
-    }
-
+    this.acceptDemolition(building, result);
     this.message = result;
 
     return result;
   }
 
-  private demolishResult(target: Point, building: Building | null): DemolishResult {
-    if (this.isDepositCell(target)) {
-      return "deposit";
+  private acceptDemolition(building: Building | null, result: DemolishResult): void {
+    if (this.isDemolishable(building, result)) {
+      this.demolitions.push(building as Building);
     }
+  }
 
+  private isDemolishable(building: Building | null, result: DemolishResult): boolean {
+    return building !== null && result === "ok";
+  }
+
+  private demolishResult(target: Point, building: Building | null): DemolishResult {
+    return this.isDepositCell(target) ? "deposit" : this.presentResult(building);
+  }
+
+  private presentResult(building: Building | null): DemolishResult {
     return building ? "ok" : "empty";
   }
 
   private buildingAt(target: Point): Building | null {
-    return this.world.getMap().getBuildingAt(target.getX(), target.getY());
+    return this.world.buildingAt(target.getX(), target.getY());
   }
 
   private isDepositCell(target: Point): boolean {
-    return this.world.getMap().getDepositAt(target.getX(), target.getY()) !== null;
+    return this.world.depositAt(target.getX(), target.getY()) !== null;
   }
 
   public canDemolish(target: Point): boolean {
@@ -118,19 +125,19 @@ export default class GodTools {
   }
 
   private cellFailure(target: Point): GodMessage | null {
-    if (!this.world.getMap().isInBounds(target.getX(), target.getY())) {
+    if (!this.world.inBounds(target.getX(), target.getY())) {
       return "out_of_bounds";
     }
 
-    return this.world.getMap().isFree(target.getX(), target.getY()) ? null : "occupied";
+    return this.freeCellFailure(target);
+  }
+
+  private freeCellFailure(target: Point): GodMessage | null {
+    return this.world.isCellFree(target.getX(), target.getY()) ? null : "occupied";
   }
 
   public canPlace(target: Point, type: ResourceType): boolean {
-    return (
-      this.world.getMap().isInBounds(target.getX(), target.getY()) &&
-      this.world.getMap().isFree(target.getX(), target.getY()) &&
-      this.isMinable(type)
-    );
+    return this.placeFailure(target, type) === null;
   }
 
   private isMinable(type: ResourceType): boolean {

@@ -3,6 +3,7 @@ import type { PlanningWorld } from "@app/ai/PlanningWorld";
 import type { PlannerNeed } from "@app/ai/PlannerNeed";
 import type PlannerPlacement from "@app/ai/PlannerPlacement";
 import type Building from "@app/buildings/Building";
+import type Deposit from "@app/world/Deposit";
 import type Point from "@app/core/Point";
 import type { PowerLineZone } from "@app/energy/PowerInfo";
 import type { ResourceType } from "@app/economy/ResourceType";
@@ -92,9 +93,13 @@ export default class EnergyNeed implements PlannerNeed {
   }
 
   private priorityOf(building: Building): number {
-    const deposit = this.world.getMap().getDepositAt(building.getX(), building.getY());
+    const deposit = this.world.depositUnder(building);
 
-    return deposit && this.isScarce(deposit.getResourceType()) ? 0 : 1;
+    return this.isScarceDeposit(deposit) ? 0 : 1;
+  }
+
+  private isScarceDeposit(deposit: Deposit | null): boolean {
+    return deposit !== null && this.isScarce(deposit.getResourceType());
   }
 
   private isScarce(type: ResourceType): boolean {
@@ -102,9 +107,7 @@ export default class EnergyNeed implements PlannerNeed {
   }
 
   private compareAxis(first: Building, second: Building): number {
-    const yDiff = first.getY() - second.getY();
-
-    return yDiff !== 0 ? yDiff : first.getX() - second.getX();
+    return first.getY() - second.getY() || first.getX() - second.getX();
   }
 
   private isUncovered(building: Building): boolean {

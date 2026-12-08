@@ -39,6 +39,10 @@ test("equals безопасен для null и не-Point", function () {
   expect(point.equals({ x: 1, y: 2 })).toBe(false);
 });
 
-function createPoint(x = 10, y = 20): Point {
-  return new Point(x, y);
+function createPoint(x?: number, y?: number): Point {
+  return new Point(valueOr(x, 10), valueOr(y, 20));
+}
+
+function valueOr(value: number | undefined, fallback: number): number {
+  return value ?? fallback;
 }

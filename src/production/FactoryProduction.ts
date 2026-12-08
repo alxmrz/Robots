@@ -16,11 +16,11 @@ export default class FactoryProduction extends Producer {
   public constructor(
     building: Building,
     world: ProductionWorld,
-    program: FactoryProgram = new FactoryProgram(),
-    bufferCapacity: number = gameConfig.production.factory.bufferCapacity
+    program?: FactoryProgram,
+    bufferCapacity?: number
   ) {
-    super(building, world, bufferCapacity);
-    this.program = program;
+    super(building, world, bufferSize(bufferCapacity));
+    this.program = program ?? new FactoryProgram();
   }
 
   public addOrder(key: ProductionOrderKey): boolean {
@@ -37,6 +37,13 @@ export default class FactoryProduction extends Producer {
     const current = this.getCurrentKey();
     const queued = this.queueOrders().map((order) => order.key);
 
+    return this.withCurrent(current, queued);
+  }
+
+  private withCurrent(
+    current: ProductionOrderKey | null,
+    queued: ProductionOrderKey[]
+  ): ProductionOrderKey[] {
     return current ? [current, ...queued] : queued;
   }
 
@@ -52,4 +59,8 @@ export default class FactoryProduction extends Producer {
   protected override queueOrders(): ProductionOrder[] {
     return this.program.list().filter((order) => order !== this.current);
   }
+}
+
+function bufferSize(capacity: number | undefined): number {
+  return capacity ?? gameConfig.production.factory.bufferCapacity;
 }

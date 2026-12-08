@@ -1,4 +1,4 @@
-import type { GameConfig } from "@app/config/gameConfig";
+import type { GameConfig, WorldSize } from "@app/config/gameConfig";
 import type { BuildingType } from "@app/buildings/BuildingType";
 import type { ResourceType } from "@app/economy/ResourceType";
 export type BuildingCost = Partial<Record<ResourceType, number>>;
@@ -54,13 +54,25 @@ export function createDefinition(params: BuildingDefinitionParams): BuildingDefi
 }
 
 export function definitionFor(type: BuildingType, config: GameConfig): BuildingDefinition {
+  return createDefinition(paramsFor(type, config));
+}
+
+function paramsFor(type: BuildingType, config: GameConfig): BuildingDefinitionParams {
   const size = config.buildings.sizes[type];
 
   if (!size) {
     throw new Error(`нет определения здания ${type}`);
   }
 
-  return createDefinition({
+  return paramsWithSize(type, config, size);
+}
+
+function paramsWithSize(
+  type: BuildingType,
+  config: GameConfig,
+  size: WorldSize
+): BuildingDefinitionParams {
+  return {
     type,
     width: size.width,
     height: size.height,
@@ -72,7 +84,7 @@ export function definitionFor(type: BuildingType, config: GameConfig): BuildingD
     requiresDeposit: config.buildings.requiresDeposit.includes(type),
     isEnergySource: config.buildings.energySources.includes(type),
     passable: config.buildings.passable.includes(type),
-  });
+  };
 }
 
 function requireEntry<T>(entries: Record<string, T>, key: string): T {

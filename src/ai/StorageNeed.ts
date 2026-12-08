@@ -26,7 +26,11 @@ export default class StorageNeed implements PlannerNeed {
   }
 
   public plan(): boolean {
-    return this.isCapacityLow() && this.canBuild() && this.place();
+    return this.isCapacityLow() && this.readyToBuild();
+  }
+
+  private readyToBuild(): boolean {
+    return this.canBuild() && this.place();
   }
 
   private isCapacityLow(): boolean {

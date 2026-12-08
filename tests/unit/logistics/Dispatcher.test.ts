@@ -15,6 +15,8 @@ import FactoryProgram from "@app/production/FactoryProgram";
 import Deposit from "@app/world/Deposit";
 import { definition, makeBuilding } from "../../helpers/buildings";
 import type Building from "@app/buildings/Building";
+import type { LogisticsRequest } from "@app/logistics/RequestQueue";
+import { runTicks } from "../../helpers/loop";
 
 const STEP_MS = 1000;
 const NEIGHBOR_OFFSETS: [number, number][] = [
@@ -36,31 +38,32 @@ interface Setup {
 }
 
 function approachFor(map: WorldMap, building: Building): Point | null {
-  for (const cell of building.getCells()) {
-    const spot = freeNeighbor(map, cell);
+  return building.getCells().map((cell) => freeNeighbor(map, cell)).find(isPoint) ?? null;
+}
 
-    if (spot) {
-      return spot;
-    }
-  }
-
-  return null;
+function isPoint(point: Point | null): point is Point {
+  return point !== null;
 }
 
 function freeNeighbor(map: WorldMap, cell: Point): Point | null {
-  for (const [dx, dy] of NEIGHBOR_OFFSETS) {
-    const x = cell.getX() + dx;
-    const y = cell.getY() + dy;
+  const offset = NEIGHBOR_OFFSETS.find(([dx, dy]) => map.isFree(cell.getX() + dx, cell.getY() + dy));
 
-    if (map.isFree(x, y)) {
-      return new Point(x, y);
-    }
-  }
-
-  return null;
+  return offset ? new Point(cell.getX() + offset[0], cell.getY() + offset[1]) : null;
 }
 
-function makeSetup(stock = 100, amount = 10): Setup {
+function makeSetup(stock?: number, amount?: number): Setup {
+  return buildSetup(stockOr(stock, 100), amountOr(amount, 10));
+}
+
+function stockOr(stock: number | undefined, fallback: number): number {
+  return stock ?? fallback;
+}
+
+function amountOr(amount: number | undefined, fallback: number): number {
+  return amount ?? fallback;
+}
+
+function buildSetup(stock: number, amount: number): Setup {
   const map = new WorldMap();
   const network = new WarehouseNetwork();
   const warehouse = makeBuilding("warehouse", 10, 10);
@@ -101,12 +104,16 @@ function makeSetup(stock = 100, amount = 10): Setup {
   }
 
   function completeDelivery(job: TruckJob | null, cargo: TruckCargo): boolean {
-    if (!job?.request) {
-      return false;
-    }
+    return hasRequest(job) ? recordDelivery(job.request, cargo) : false;
+  }
 
+  function hasRequest(job: TruckJob | null): job is TruckJob & { request: LogisticsRequest } {
+    return job !== null && job.request !== null;
+  }
+
+  function recordDelivery(request: LogisticsRequest, cargo: TruckCargo): boolean {
     task.deliver(cargo.type, cargo.amount);
-    setup.requests.deliver(job.request, cargo.amount);
+    setup.requests.deliver(request, cargo.amount);
     setup.deliveries += 1;
 
     return true;
@@ -119,8 +126,12 @@ interface MapSetup {
   map: WorldMap;
 }
 
-function makeTruck(setup: MapSetup, x = 15, y = 15): Truck {
-  return new Truck(setup.map, new Point(x, y));
+function makeTruck(setup: MapSetup, x?: number, y?: number): Truck {
+  return new Truck(setup.map, new Point(coord(x, 15), coord(y, 15)));
+}
+
+function coord(value: number | undefined, fallback: number): number {
+  return value ?? fallback;
 }
 
 interface Tickable {
@@ -134,11 +145,7 @@ function tick(setup: Tickable, trucks: Truck[], elapsedMs = STEP_MS): void {
 }
 
 function runUntil(setup: Tickable, trucks: Truck[], predicate: () => boolean): boolean {
-  for (let step = 0; step < 100 && !predicate(); step += 1) {
-    tick(setup, trucks);
-  }
-
-  return predicate();
+  return runTicks(() => tick(setup, trucks), predicate, 100);
 }
 
 test("свободный грузовик берёт заявку и едет к источнику", function () {
@@ -170,7 +177,7 @@ test("полный рейс меняет состояния и освобожд�
   const done = runUntil(
     setup,
     [truck],
-    () => setup.deliveries === 1 && truck.getState() === "idle" && truck.getJob() === null
+    () => deliveredAndIdle(setup, truck)
   );
 
   expect(done).toBe(true);
@@ -225,7 +232,11 @@ interface SupplySetup {
   deliveries: number;
 }
 
-function makeSupplySetup(stock = 10, capacity = 50): SupplySetup {
+function makeSupplySetup(stock?: number, capacity?: number): SupplySetup {
+  return buildSupplySetup(stockOr(stock, 10), amountOr(capacity, 50));
+}
+
+function buildSupplySetup(stock: number, capacity: number): SupplySetup {
   const map = new WorldMap();
   const network = new WarehouseNetwork();
   const receiver = makeBuilding("warehouse", 10, 10);
@@ -455,7 +466,19 @@ test("за рейс уезжает не больше ёмкости, остат�
   expect(setup.requests.next()!.getRemaining()).toBe(10);
 });
 
-function makeProducerSetup(stock = 10, capacity = 50): SupplySetup {
+function deliveredAndIdle(setup: Setup, truck: Truck): boolean {
+  return setup.deliveries === 1 && truckIsIdle(truck);
+}
+
+function truckIsIdle(truck: Truck): boolean {
+  return truck.getState() === "idle" && truck.getJob() === null;
+}
+
+function makeProducerSetup(stock?: number, capacity?: number): SupplySetup {
+  return buildProducerSetup(stockOr(stock, 10), amountOr(capacity, 50));
+}
+
+function buildProducerSetup(stock: number, capacity: number): SupplySetup {
   const map = new WorldMap();
   const network = new WarehouseNetwork();
   const receiver = makeBuilding("warehouse", 10, 10);
@@ -577,4 +600,16 @@ test("discard без рейса не падает", function () {
 
   expect(() => setup.dispatcher.discard(truck)).not.toThrow();
   expect(truck.getJob()).toBeNull();
+});
+
+test("срыв рейса без груза просто освобождает грузовик", function () {
+  const setup = makeSetup();
+  const truck = makeTruck(setup);
+  setup.dispatcher.update(setup.world, [truck]);
+  const job = truck.getJob()!;
+
+  setup.dispatcher.abort(truck, job, setup.world);
+
+  expect(truck.getJob()).toBeNull();
+  expect(setup.source.getAmount("stone")).toBe(100);
 });

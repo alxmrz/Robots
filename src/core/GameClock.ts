@@ -54,7 +54,11 @@ export default class GameClock {
   }
 
   private isTickable(deltaMs: number): boolean {
-    return !this.paused && this.speed > 0 && deltaMs > 0;
+    return !this.paused && this.hasSpeed(deltaMs);
+  }
+
+  private hasSpeed(deltaMs: number): boolean {
+    return this.speed > 0 && deltaMs > 0;
   }
 
   private scale(deltaMs: number): number {

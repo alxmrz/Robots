@@ -21,13 +21,17 @@ export default class MeteorStrike {
   }
 
   public tick(elapsedMs: number): boolean {
-    if (this.struck || elapsedMs <= 0) {
+    if (this.isIdle(elapsedMs)) {
       return false;
     }
 
     this.remainingMs = Math.max(0, this.remainingMs - elapsedMs);
 
     return this.finishIfLanded();
+  }
+
+  private isIdle(elapsedMs: number): boolean {
+    return this.struck || elapsedMs <= 0;
   }
 
   private finishIfLanded(): boolean {

@@ -30,12 +30,16 @@ export default class PowerPlant {
   }
 
   public update(elapsedMs: number, world: PowerPlantWorld): void {
-    if (!this.isActive() || elapsedMs <= ZERO) {
+    if (!this.canTick(elapsedMs)) {
       return;
     }
 
     this.refuelIfEmpty(world);
     this.advance(elapsedMs);
+  }
+
+  private canTick(elapsedMs: number): boolean {
+    return this.isActive() && elapsedMs > ZERO;
   }
 
   private refuelIfEmpty(world: PowerPlantWorld): void {

@@ -32,6 +32,10 @@ function makeWorld(): StubWorld {
     getMap: () => map,
     getBuildings: () => buildings,
     getUnits: () => units,
+    buildingAt: (x: number, y: number) => map.getBuildingAt(x, y),
+    depositAt: (x: number, y: number) => map.getDepositAt(x, y),
+    inBounds: (x: number, y: number) => map.isInBounds(x, y),
+    isCellFree: (x: number, y: number) => map.isFree(x, y),
     damageBuilding: (building: Building, amount: number) => building.damage(amount),
     damageUnit: (unit: Builder, amount: number) => unit.damage(amount),
     applyDemolish: (building: Building) => {
@@ -387,4 +391,24 @@ test("пометка паузы не трогает отказ", function () {
   god.markPaused();
 
   expect(god.getMessage()).toBe("empty");
+});
+
+test("инструмент спрашивает мир о клетке", function () {
+  const world = makeWorld();
+  const warehouse = addBuilding(world, "warehouse", TILE, TILE);
+  const buildingAt = jest.fn(() => warehouse);
+  const depositAt = jest.fn(() => null);
+  const inBounds = jest.fn(() => true);
+  world.buildingAt = buildingAt;
+  world.depositAt = depositAt;
+  world.inBounds = inBounds;
+  const god = new GodTools(world);
+
+  god.demolish(new Point(TILE, TILE));
+  god.canStrike(new Point(TILE, TILE));
+
+  expect(buildingAt).toHaveBeenCalled();
+  expect(depositAt).toHaveBeenCalled();
+  expect(inBounds).toHaveBeenCalled();
+  expect(god.getMessage()).toBe("ok");
 });

@@ -19,18 +19,12 @@ export function isAreaFree(
   width: number,
   height: number
 ): boolean {
-  for (let dy = 0; dy < height; dy += 1) {
-    if (!isRowFree(world, x, y + dy, width)) {
-      return false;
-    }
-  }
-
-  return true;
+  return rows(height).every((dy) => rowFree(world, x, y + dy, width));
 }
 
 export function findFreeSpot(world: GameWorld, width: number, height: number): Point {
   const zone = world.getMap().getStartZoneBounds();
-  const spot = findSpotInZone(world, width, height, zone);
+  const spot = findSpot(world, width, height, zone);
 
   if (!spot) {
     throw new Error("нет свободного места");
@@ -39,45 +33,53 @@ export function findFreeSpot(world: GameWorld, width: number, height: number): P
   return spot;
 }
 
-function isRowFree(world: GameWorld, x: number, y: number, width: number): boolean {
-  for (let dx = 0; dx < width; dx += 1) {
-    if (!world.getMap().isFree(x + dx, y)) {
-      return false;
-    }
-  }
-
-  return true;
+function rowFree(world: GameWorld, x: number, y: number, width: number): boolean {
+  return columns(width).every((dx) => world.getMap().isFree(x + dx, y));
 }
 
-function findSpotInZone(
+function findSpot(
   world: GameWorld,
   width: number,
   height: number,
   zone: ZoneRect
 ): Point | null {
-  for (let y = zone.y; y <= zone.y + zone.height - height; y += 1) {
-    const spot = findSpotInRow(world, width, height, y, zone);
+  const row = rows(zone.height - height + 1)
+    .map((dy) => zone.y + dy)
+    .find((y) => rowHasSpot(world, width, height, zone, y));
 
-    if (spot) {
-      return spot;
-    }
-  }
-
-  return null;
+  return row === undefined ? null : spotInRow(world, width, height, zone, row);
 }
 
-function findSpotInRow(
+function rowHasSpot(
   world: GameWorld,
   width: number,
   height: number,
-  y: number,
-  zone: ZoneRect
-): Point | null {
-  for (let x = zone.x; x <= zone.x + zone.width - width; x += 1) {
-    if (isAreaFree(world, x, y, width, height)) {
-      return new Point(x, y);
-    }
-  }
+  zone: ZoneRect,
+  y: number
+): boolean {
+  return columns(zone.width - width + 1).some((dx) =>
+    isAreaFree(world, zone.x + dx, y, width, height)
+  );
+}
 
-  return null;
+function spotInRow(
+  world: GameWorld,
+  width: number,
+  height: number,
+  zone: ZoneRect,
+  y: number
+): Point | null {
+  const x = columns(zone.width - width + 1)
+    .map((dx) => zone.x + dx)
+    .find((column) => isAreaFree(world, column, y, width, height));
+
+  return x === undefined ? null : new Point(x, y);
+}
+
+function rows(count: number): number[] {
+  return Array.from({ length: count }, (_, index) => index);
+}
+
+function columns(count: number): number[] {
+  return rows(count);
 }

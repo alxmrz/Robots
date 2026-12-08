@@ -159,6 +159,10 @@ test("цвет зоны ЛЭП", function () {
   expect(gameConfig.scene.debug.powerZoneColor).not.toBe(gameConfig.scene.debug.pathColor);
 });
 
+test("бюджет кадра в конфиге", function () {
+  expect(gameConfig.performance.frameBudgetMs).toBe(16);
+});
+
 test("числа режима бога", function () {
   expect(gameConfig.god.meteorRadiusTiles).toBe(5);
   expect(gameConfig.god.meteorFlightSeconds).toBe(5);

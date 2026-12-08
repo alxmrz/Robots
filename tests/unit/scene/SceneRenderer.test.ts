@@ -84,14 +84,18 @@ function textMock(x: number, y: number, text: string): TextStub {
   return label;
 }
 
-function makeDeposit(resourceType: ResourceType | string = "stone", amount = 600): Deposit {
-  return new Deposit(resourceType as ResourceType, amount, [
+function makeDeposit(resourceType?: ResourceType | string, amount?: number): Deposit {
+  return new Deposit((resourceType ?? "stone") as ResourceType, depositAmount(amount), [
     new Point(10, 10),
     new Point(9, 10),
     new Point(11, 10),
     new Point(10, 9),
     new Point(10, 11),
   ]);
+}
+
+function depositAmount(amount: number | undefined): number {
+  return amount ?? 600;
 }
 
 function depositRadiusPx(): number {
@@ -140,10 +144,10 @@ function makePathScene(): { scene: PathSceneHarness; renderer: SceneRenderer; gr
 }
 
 function makeUnit(x?: number, y?: number, type?: string): Unit {
-  const cell = new Point((x ?? DEFAULT_X) * 50 + 25, (y ?? DEFAULT_Y) * 50 + 25);
+  const cell = new Point(unitPixels(x, DEFAULT_X), unitPixels(y, DEFAULT_Y));
 
   return {
-    getType: () => type ?? "builder",
+    getType: () => typeOrBuilder(type),
     getPixelPosition: () => cell,
     getInfo: () => ({ state: "" }),
   } as unknown as Unit;
@@ -153,10 +157,18 @@ const DEFAULT_X = 3;
 
 const DEFAULT_Y = 4;
 
-function makeTruckUnit(state: string, x = 3, y = 4): Unit {
+function typeOrBuilder(type: string | undefined): string {
+  return type ?? "builder";
+}
+
+function unitPixels(cell: number | undefined, fallback: number): number {
+  return (cell ?? fallback) * 50 + 25;
+}
+
+function makeTruckUnit(state: string, x?: number, y?: number): Unit {
   return {
     getType: () => "truck",
-    getPixelPosition: () => new Point(x * 50 + 25, y * 50 + 25),
+    getPixelPosition: () => new Point(unitPixels(x, 3), unitPixels(y, 4)),
     getInfo: () => ({ state }),
   } as unknown as Unit;
 }
@@ -1089,4 +1101,11 @@ test("повторный тик не дублирует месторождени
   renderer.refresh(makeDepositWorld([deposit]));
 
   expect(scene.add.circle).toHaveBeenCalledTimes(1);
+});
+
+test("подпись ещё не нарисованного юнита — undefined", function () {
+  const { renderer } = makeRenderer();
+  const unit = makeUnit(5, 5);
+
+  expect(renderer.getUnitLabel(unit)).toBeUndefined();
 });

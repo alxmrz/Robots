@@ -59,3 +59,13 @@ test("адаптеры сцены и интерфейса используют P
   expect(engineUsers.some((file) => file.endsWith("Level.ts"))).toBe(true);
   expect(engineUsers.some((file) => file.endsWith("useGame.ts"))).toBe(true);
 });
+
+test("домен не запрашивает карту", function () {
+  const domainFiles = sourceFiles(["ai", "god"]);
+  const mapUsers = domainFiles.filter((filePath) =>
+    readFileSync(filePath, "utf8").includes("getMap()")
+  );
+
+  expect(domainFiles.length).toBeGreaterThan(0);
+  expect(mapUsers.map(relative)).toEqual([]);
+});

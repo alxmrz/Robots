@@ -259,11 +259,15 @@ export default class PowerNetwork {
   }
 
   private isCoveredConsumer(building: Building, reach: Set<string>): boolean {
-    return (
-      this.isActive(building) &&
-      this.demandOf(building) > ZERO &&
-      building.getCells().some((cell) => reach.has(`${cell.getX()},${cell.getY()}`))
-    );
+    return this.demandsPower(building) && this.touchesReach(building, reach);
+  }
+
+  private demandsPower(building: Building): boolean {
+    return this.isActive(building) && this.demandOf(building) > ZERO;
+  }
+
+  private touchesReach(building: Building, reach: Set<string>): boolean {
+    return building.getCells().some((cell) => reach.has(`${cell.getX()},${cell.getY()}`));
   }
 
   private demandOf(building: Building): number {
@@ -313,6 +317,10 @@ export default class PowerNetwork {
       return output;
     }
 
+    return this.surplusOrDeficit(output, demand, elapsedMs);
+  }
+
+  private surplusOrDeficit(output: number, demand: number, elapsedMs: number): number {
     return output >= demand
       ? this.chargeSurplus(output, demand, elapsedMs)
       : this.dischargeDeficit(output, demand, elapsedMs);
@@ -338,9 +346,17 @@ export default class PowerNetwork {
     return {
       output,
       consumption: demand,
-      battery: hasHeadquarters ? this.battery.getCharge() : ZERO,
-      batteryCapacity: hasHeadquarters ? this.battery.getCapacity() : ZERO,
+      battery: this.batteryLevel(hasHeadquarters),
+      batteryCapacity: this.batteryCapacity(hasHeadquarters),
     };
+  }
+
+  private batteryLevel(hasHeadquarters: boolean): number {
+    return hasHeadquarters ? this.battery.getCharge() : ZERO;
+  }
+
+  private batteryCapacity(hasHeadquarters: boolean): number {
+    return hasHeadquarters ? this.battery.getCapacity() : ZERO;
   }
 
   private hasHeadquarters(buildings: Building[]): boolean {

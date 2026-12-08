@@ -6,6 +6,7 @@ import { makeBuilding } from "../../helpers/buildings";
 import { makeStubPlannerWorld } from "../../helpers/planner";
 import type { PlannerStubWorld } from "../../helpers/planner";
 import type { PowerInfo } from "@app/energy/PowerInfo";
+import { fillMap } from "../../helpers/grid";
 
 function makeNeed(): { need: EnergyNeed; world: PlannerStubWorld } {
   const world = makeStubPlannerWorld();
@@ -137,7 +138,7 @@ test("без места АЭС не ставится", function () {
   const { need, world } = makeNeed();
   consumer(world);
   coverWithLine(world, false);
-  fillMap(world);
+  fillMap(world.map);
 
   expect(need.plan()).toBe(false);
 });
@@ -161,10 +162,24 @@ test("мощности хватает — линия планируется", fu
   expect(planPowerLinesTo).toHaveBeenCalledWith(mine);
 });
 
-function fillMap(world: PlannerStubWorld): void {
-  for (let y = 0; y < world.map.getHeightTiles(); y += 1) {
-    for (let x = 0; x < world.map.getWidthTiles(); x += 1) {
-      world.map.occupy(x, y);
-    }
-  }
+
+test("равный y — порядок по x", function () {
+  const { need, world } = makeNeed();
+  const right = addBuilding(world, "mine", 60, 40, "active");
+  addBuilding(world, "mine", 50, 40, "active");
+  addBuilding(world, "powerPlant", 44, 40);
+  coverWithLine(world, false);
+  const planPowerLinesTo = jest.fn(() => true);
+  world.planPowerLinesTo = planPowerLinesTo;
+
+  expect(need.plan()).toBe(true);
+  expect(planPowerLinesTo).toHaveBeenCalledTimes(1);
+  expect(targetX(planPowerLinesTo)).toBe(50);
+  expect(right.getX()).toBe(60);
+});
+
+function targetX(plan: jest.Mock): number | undefined {
+  const [target] = plan.mock.calls[0] as [ReturnType<typeof makeBuilding>];
+
+  return target.getX();
 }

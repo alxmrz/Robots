@@ -196,7 +196,7 @@ import gameConfig from '@app/config/gameConfig';
 import type { ResourceStoreInfo } from '@app/economy/ResourceStore';
 import type { SelectedInfo } from '@app/scene/Level';
 import type { UnitType } from '@app/units/Unit';
-import type { GodTool } from '@app/god/GodTool';
+import type { GodTool, GodMessage } from '@app/god/GodTool';
 
 type NonDepositSelection = Exclude<SelectedInfo, { kind: 'deposit' }>;
 
@@ -313,16 +313,31 @@ const productionProgress = computed(() => {
 
 const selectionSummary = computed(() => summarizeSelection(selectionInfo.value));
 
-const selectionText = computed(() => selectionSummary.value?.text ?? 'Объект не выбран');
+const selectionText = computed(() => summaryText(selectionSummary.value));
 
-const selectionType = computed(() => selectionSummary.value?.type ?? EMPTY_VALUE);
+const selectionType = computed(() => summaryType(selectionSummary.value));
 
 const selectionAmount = computed(() => {
   if (depositSelection.value) return String(depositSelection.value.amount);
-  if (healthSelection.value) return `${healthSelection.value.hp}/${healthSelection.value.maxHp}`;
 
-  return EMPTY_VALUE;
+  return healthAmount(healthSelection.value);
 });
+
+function healthAmount(health: { hp: number; maxHp: number } | null): string {
+  return health ? healthText(health) : EMPTY_VALUE;
+}
+
+function summaryText(summary: Summary | null): string {
+  return summary ? summary.text : 'Объект не выбран';
+}
+
+function summaryType(summary: Summary | null): string {
+  return summary ? summary.type : EMPTY_VALUE;
+}
+
+function healthText(health: { hp: number; maxHp: number }): string {
+  return `${health.hp}/${health.maxHp}`;
+}
 
 const selectionAmountLabel = computed(() => (healthSelection.value ? 'HP:' : 'Количество:'));
 
@@ -342,12 +357,20 @@ const godStateText = computed(() => {
 const godMessageText = computed(() => {
   const message = godInfo.value.message;
 
-  return message ? GOD_MESSAGES[message] ?? message : EMPTY_VALUE;
+  return message ? messageText(message) : EMPTY_VALUE;
 });
 
-const powerOutput = computed(() => String(power.value?.output ?? 0));
+function messageText(message: GodMessage): string {
+  return GOD_MESSAGES[message] ?? message;
+}
 
-const powerConsumption = computed(() => String(power.value?.consumption ?? 0));
+const powerOutput = computed(() => String(powerNumber(power.value?.output)));
+
+const powerConsumption = computed(() => String(powerNumber(power.value?.consumption)));
+
+function powerNumber(value: number | undefined): number {
+  return value ?? 0;
+}
 
 const powerBattery = computed(() => {
   const info = power.value;
@@ -360,36 +383,66 @@ const powerBattery = computed(() => {
 const powerStateText = computed(() => powerStateLabel(poweredStateOf(selectionInfo.value)));
 
 function poweredStateOf(selection: SelectedInfo | null): boolean | null {
-  return selection && selection.kind === 'building' ? selection.powered : null;
+  return isBuildingSelection(selection) ? selection.powered : null;
+}
+
+function isBuildingSelection(
+  selection: SelectedInfo | null
+): selection is Extract<SelectedInfo, { kind: 'building' }> {
+  return selection !== null && selection.kind === 'building';
 }
 
 function powerStateLabel(state: boolean | null): string {
-  if (state === null) return EMPTY_VALUE;
-
-  return state ? 'есть' : 'нет — работа остановлена';
+  return state === null ? EMPTY_VALUE : onOffLabel(state);
 }
+
+function onOffLabel(state: boolean): string {
+  return state ? POWER_ON_LABEL : POWER_OFF_LABEL;
+}
+
+const POWER_ON_LABEL = 'есть';
+const POWER_OFF_LABEL = 'нет — работа остановлена';
 
 const storeRows = computed(() => {
   const info = storeInfo.value;
-  if (!info) return [];
 
-  return RESOURCE_TYPES.map((type) => ({
-    type,
-    label: RESOURCE_LABELS[type] ?? type,
-    amount: info.amounts[type] ?? 0,
-  }));
+  return info ? storeRowsOf(info) : [];
 });
+
+function storeRowsOf(info: ResourceStoreInfo) {
+  return RESOURCE_TYPES.map((type) => storeRow(type, info));
+}
+
+function storeRow(type: ResourceType, info: ResourceStoreInfo) {
+  return {
+    type,
+    label: resourceLabelOf(type),
+    amount: info.amounts[type] ?? 0,
+  };
+}
+
+function resourceLabelOf(type: ResourceType): string {
+  return RESOURCE_LABELS[type] ?? type;
+}
 
 const storeSummary = computed(() => storeText(storeInfo.value, selectionInfo.value));
 
 function depositOf(info: SelectedInfo | null) {
-  return info && info.kind === 'deposit' ? info.deposit : null;
+  return isDepositSelection(info) ? info.deposit : null;
+}
+
+function isDepositSelection(
+  info: SelectedInfo | null
+): info is Extract<SelectedInfo, { kind: 'deposit' }> {
+  return info !== null && info.kind === 'deposit';
 }
 
 function summarizeSelection(info: SelectedInfo | null): Summary | null {
-  if (!info) return null;
+  return info ? summaryOf(info) : null;
+}
 
-  return info.kind === 'deposit' ? summarizeDeposit(info) : summarizeNonDeposit(info);
+function summaryOf(info: SelectedInfo): Summary {
+  return isDepositSelection(info) ? summarizeDeposit(info) : summarizeNonDeposit(info);
 }
 
 function summarizeNonDeposit(info: NonDepositSelection): Summary {
@@ -409,22 +462,33 @@ function summarizeUnit(info: Extract<SelectedInfo, { kind: 'unit' }>): Summary {
 }
 
 function storeText(info: ResourceStoreInfo | null, selection: SelectedInfo | null): string {
-  if (info) return `${info.used} / ${info.capacity}`;
-  if (selection) return 'Склад не выбран';
+  return info ? storeAmounts(info) : missingStoreText(selection);
+}
 
-  return 'Объект не выбран';
+function storeAmounts(info: ResourceStoreInfo): string {
+  return `${info.used} / ${info.capacity}`;
+}
+
+function missingStoreText(selection: SelectedInfo | null): string {
+  return selection ? 'Склад не выбран' : 'Объект не выбран';
 }
 
 function buildingOf(info: SelectedInfo | null) {
-  return info && info.kind === 'building' ? info.building : null;
+  return isBuildingSelection(info) ? info.building : null;
 }
 
 function unitOf(info: SelectedInfo | null) {
-  return info && info.kind === 'unit' ? info.unit : null;
+  return isUnitSelection(info) ? info.unit : null;
+}
+
+function isUnitSelection(
+  info: SelectedInfo | null
+): info is Extract<SelectedInfo, { kind: 'unit' }> {
+  return info !== null && info.kind === 'unit';
 }
 
 function productionOf(info: SelectedInfo | null) {
-  return info && info.kind === 'building' ? info.production : null;
+  return isBuildingSelection(info) ? info.production : null;
 }
 
 function resourceLabel(info: { resourceType: ResourceType }): string {

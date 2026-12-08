@@ -20,17 +20,12 @@ export interface StubWorld extends ProductionWorld {
   takeCalls: ResourceStoreSnapshot[];
 }
 
-export function makeStubWorld(options: {
-  stock?: Partial<Record<ResourceType, number>>;
-  limitReached?: boolean;
-  powered?: boolean;
-  exitCell?: Point | null;
-} = {}): StubWorld {
+export function makeStubWorld(options: StubOptions): StubWorld {
   const stock = seedStock(options.stock);
   const stub: StubWorld = {
     stock,
     spawned: [],
-    limitReached: options.limitReached ?? false,
+    limitReached: isLimitReached(options.limitReached),
     powered: isPoweredOption(options.powered),
     exitCell: resolveExitCell(options.exitCell),
     takeCalls: [],
@@ -44,6 +39,17 @@ export function makeStubWorld(options: {
   };
 
   return stub;
+}
+
+function isLimitReached(limitReached: boolean | undefined): boolean {
+  return limitReached ?? false;
+}
+
+interface StubOptions {
+  stock?: Partial<Record<ResourceType, number>>;
+  limitReached?: boolean;
+  powered?: boolean;
+  exitCell?: Point | null;
 }
 
 function isPoweredOption(powered: boolean | undefined): boolean {

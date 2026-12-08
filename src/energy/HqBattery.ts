@@ -15,11 +15,23 @@ export default class HqBattery {
   private capacityValue: number;
 
   public constructor(
-    capacity: number = gameConfig.energy.hqBatteryCapacity,
-    start: number = gameConfig.energy.hqBatteryStart
+    capacity?: number,
+    start?: number
   ) {
-    this.capacityValue = capacity;
-    this.chargeValue = Math.min(Math.max(start, ZERO), capacity);
+    this.capacityValue = this.valueOr(capacity, gameConfig.energy.hqBatteryCapacity);
+    this.chargeValue = this.initialCharge(start);
+  }
+
+  private valueOr(value: number | undefined, fallback: number): number {
+    return value ?? fallback;
+  }
+
+  private initialCharge(start: number | undefined): number {
+    return this.clamp(this.valueOr(start, gameConfig.energy.hqBatteryStart));
+  }
+
+  private clamp(value: number): number {
+    return Math.min(Math.max(value, ZERO), this.capacityValue);
   }
 
   public charge(amount: number, rate: number, elapsedMs: number): number {

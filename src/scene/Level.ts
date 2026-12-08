@@ -19,6 +19,7 @@ import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
 import type { ProductionInfo } from "@app/production/ProductionOrder";
 import type { PowerInfo } from "@app/energy/PowerInfo";
 import type { GodTool, GodMessage } from "@app/god/GodTool";
+import type GodTools from "@app/god/GodTools";
 import type { ResourceType } from "@app/economy/ResourceType";
 
 const PAUSE_KEY = " ";
@@ -154,9 +155,6 @@ export default class Level extends Phaser.Scene {
 
   private centerCameraOnHeadquarters(): void {
     const headquarters = this.findHeadquarters();
-    if (!headquarters) {
-      return;
-    }
 
     const center = this.requireMap().cellToPixels(
       headquarters.getX() + Math.floor(headquarters.getWidth() / 2),
@@ -165,12 +163,13 @@ export default class Level extends Phaser.Scene {
     this.requireCamera().centerOn(center.getX(), center.getY());
   }
 
-  private findHeadquarters(): Building | null {
-    return (
-      this.requireWorld()
-        .getBuildings()
-        .find((building) => building.getType() === BuildingType.HQ) ?? null
-    );
+  /**
+   * Мир создаётся вместе со штабом, поэтому он есть к моменту центрирования.
+   */
+  private findHeadquarters(): Building {
+    return this.requireWorld()
+      .getBuildings()
+      .find((building) => building.getType() === BuildingType.HQ) as Building;
   }
 
   private bindInput(): void {
@@ -277,17 +276,23 @@ export default class Level extends Phaser.Scene {
   }
 
   private canApplyGodTool(cell: Point): boolean {
-    const tools = this.requireWorld().getGodTools();
+    return this.toolAccepts(this.requireWorld().getGodTools(), cell);
+  }
 
-    if (this.godTool === "meteor") {
-      return tools.canStrike(cell);
-    }
+  private toolAccepts(tools: GodTools, cell: Point): boolean {
+    return this.isMeteorTool() ? tools.canStrike(cell) : this.otherToolAccepts(tools, cell);
+  }
 
-    if (this.godTool === "demolish") {
-      return tools.canDemolish(cell);
-    }
+  private isMeteorTool(): boolean {
+    return this.godTool === "meteor";
+  }
 
-    return tools.canPlace(cell, this.depositType);
+  private otherToolAccepts(tools: GodTools, cell: Point): boolean {
+    return this.isDemolishTool() ? tools.canDemolish(cell) : tools.canPlace(cell, this.depositType);
+  }
+
+  private isDemolishTool(): boolean {
+    return this.godTool === "demolish";
   }
 
   /**
@@ -512,15 +517,20 @@ export default class Level extends Phaser.Scene {
   }
 
   public notifyPower(): void {
-    if (!this.powerChangeHandler) {
-      return;
-    }
-
+    const handler = this.powerChangeHandler;
     const info = this.getPowerInfo();
 
-    if (info) {
-      this.powerChangeHandler(info);
+    this.reportPower(handler, info);
+  }
+
+  private reportPower(handler: PowerChangeHandler | null, info: PowerInfo | null): void {
+    if (this.canReport(handler, info)) {
+      (handler as PowerChangeHandler)(info as PowerInfo);
     }
+  }
+
+  private canReport(handler: PowerChangeHandler | null, info: PowerInfo | null): boolean {
+    return handler !== null && info !== null;
   }
 
   public setSimulationChangeHandler(handler: SimulationChangeHandler | null): void {
@@ -536,11 +546,19 @@ export default class Level extends Phaser.Scene {
   }
 
   private selectedWarehouseInfo(): ResourceStoreInfo | null {
-    if (!this.selection || !isBuilding(this.selection)) {
+    if (!this.selectedBuilding()) {
       return null;
     }
 
-    return this.requireWorld().getStoreInfo(this.selection);
+    return this.requireWorld().getStoreInfo(this.selectedBuilding() as Building);
+  }
+
+  private selectedBuilding(): Building | null {
+    return this.isSelectedBuilding() ? (this.selection as Building) : null;
+  }
+
+  private isSelectedBuilding(): boolean {
+    return this.selection !== null && isBuilding(this.selection);
   }
 
   public notifyStore(): void {

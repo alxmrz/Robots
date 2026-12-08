@@ -27,13 +27,7 @@ export default class BuildingPlacement {
 }
 
 function footprintCells(definition: BuildingDefinition, x: number, y: number): Point[] {
-  const cells: Point[] = [];
-
-  for (let dy = 0; dy < definition.getHeight(); dy += 1) {
-    for (let dx = 0; dx < definition.getWidth(); dx += 1) {
-      cells.push(new Point(x + dx, y + dy));
-    }
-  }
-
-  return cells;
+  return Array.from({ length: definition.getHeight() }, (_, dy) =>
+    Array.from({ length: definition.getWidth() }, (__, dx) => new Point(x + dx, y + dy))
+  ).flat();
 }

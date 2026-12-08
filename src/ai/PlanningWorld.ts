@@ -6,7 +6,6 @@ import type ConstructionQueue from "@app/construction/ConstructionQueue";
 import type { ResourceType } from "@app/economy/ResourceType";
 import type { PowerInfo } from "@app/energy/PowerInfo";
 import type { PowerLineZone } from "@app/energy/PowerInfo";
-import type WorldMap from "@app/world/WorldMap";
 import type Deposit from "@app/world/Deposit";
 import type Builder from "@app/units/Builder";
 import type Truck from "@app/units/Truck";
@@ -37,7 +36,8 @@ export interface PlanningWorld {
   getQueue(): ConstructionQueue;
   getRegistry(): BuildingRegistry;
   getPlacement(): BuildingPlacement;
-  getMap(): WorldMap;
+  depositUnder(building: Building): Deposit | null;
+  isCellFree(x: number, y: number): boolean;
   planRoadTo(building: Building): void;
   planPowerLinesTo(target: Building): boolean;
   getFactoryProgram(building: Building): ProductionOrderKey[];

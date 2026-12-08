@@ -266,9 +266,13 @@ export default class GameWorld
    * но существующие рейсы и производство продолжаются.
    */
   private detectDefeat(): void {
-    if (!this.defeat && !this.hasHeadquarters()) {
+    if (this.canBeDefeated()) {
       this.defeat = true;
     }
+  }
+
+  private canBeDefeated(): boolean {
+    return !this.defeat && !this.hasHeadquarters();
   }
 
   private hasHeadquarters(): boolean {
@@ -313,7 +317,13 @@ export default class GameWorld
   private abortTruckFor(truck: Truck, building: Building): void {
     const job = truck.getJob();
 
-    if (job?.target === building) {
+    if (job) {
+      this.abortTruckJob(truck, job, building);
+    }
+  }
+
+  private abortTruckJob(truck: Truck, job: TruckJob, building: Building): void {
+    if (job.target === building) {
       this.dispatcher.abort(truck, job, this);
     }
   }
@@ -366,7 +376,7 @@ export default class GameWorld
       return;
     }
 
-    this.discardTruckJob(unit);
+    this.discardTruckJob(unit as Truck);
   }
 
   private releaseBuilderTask(builder: Builder): void {
@@ -378,10 +388,8 @@ export default class GameWorld
     }
   }
 
-  private discardTruckJob(unit: Unit): void {
-    if (unit instanceof Truck) {
-      this.dispatcher.discard(unit);
-    }
+  private discardTruckJob(truck: Truck): void {
+    this.dispatcher.discard(truck);
   }
 
   private ensureTaskRequests(task: ConstructionTask): void {
@@ -498,7 +506,11 @@ export default class GameWorld
     const job = truck.getJob();
     const cargo = truck.getCargo();
 
-    return job && cargo ? this.settleJob(job, cargo) : false;
+    return this.canSettle(job, cargo) ? this.settleJob(job as TruckJob, cargo as TruckCargo) : false;
+  }
+
+  private canSettle(job: TruckJob | null, cargo: TruckCargo | null): boolean {
+    return job !== null && cargo !== null;
   }
 
   private settleJob(job: TruckJob, cargo: TruckCargo): boolean {
@@ -532,7 +544,9 @@ export default class GameWorld
   }
 
   private addTo(building: Building, cargo: TruckCargo): boolean {
-    return this.store.getStore(building)?.add(cargo.type, cargo.amount) ?? false;
+    const store = this.store.getStore(building);
+
+    return store !== null && store.add(cargo.type, cargo.amount);
   }
 
   private addToAny(cargo: TruckCargo): boolean {
@@ -542,17 +556,29 @@ export default class GameWorld
   }
 
   private resolveTaskFor(building: Building): ConstructionTask | null {
-    const assigned = this.builders
-      .map((builder) => builder.getTask())
-      .find((task) => task?.getBuilding() === building);
+    return this.assignedTaskFor(building) ?? this.queuedTaskFor(building);
+  }
 
-    return assigned ?? this.queue.list().find((task) => task.getBuilding() === building) ?? null;
+  private assignedTaskFor(building: Building): ConstructionTask | null {
+    return (
+      this.builders
+        .map((builder) => builder.getTask())
+        .find((task) => task?.getBuilding() === building) ?? null
+    );
+  }
+
+  private queuedTaskFor(building: Building): ConstructionTask | null {
+    return this.queue.list().find((task) => task.getBuilding() === building) ?? null;
   }
 
   private trackWarehouse(building: Building): void {
-    if (this.isWarehouse(building) && !this.store.hasStore(building)) {
+    if (this.shouldTrack(building)) {
       this.store.addWarehouse(building);
     }
+  }
+
+  private shouldTrack(building: Building): boolean {
+    return this.isWarehouse(building) && !this.store.hasStore(building);
   }
 
   private isWarehouse(building: Building): boolean {
@@ -629,10 +655,10 @@ export default class GameWorld
   public connectPower(first: Building, second: Building): ConnectResult {
     const rejection = this.linkRejection(first, second);
 
-    if (rejection) {
-      return rejection;
-    }
+    return rejection ?? this.buyLink(first, second);
+  }
 
+  private buyLink(first: Building, second: Building): ConnectResult {
     if (!this.spendWire(second)) {
       return "no_wire";
     }
@@ -651,15 +677,23 @@ export default class GameWorld
   }
 
   private linkLengthRejection(link: PowerLink): ConnectResult | null {
-    if (link.getLengthTiles() > gameConfig.energy.powerLinkRangeTiles) {
-      return "too_far";
-    }
+    return this.isTooFar(link) ? "too_far" : this.existingLink(link);
+  }
 
+  private existingLink(link: PowerLink): ConnectResult | null {
     return this.powerLinkExists(link) ? "linked" : null;
   }
 
+  private isTooFar(link: PowerLink): boolean {
+    return link.getLengthTiles() > gameConfig.energy.powerLinkRangeTiles;
+  }
+
   private areGridNodes(first: Building, second: Building): boolean {
-    return first !== second && this.isGridNode(first) && this.isGridNode(second);
+    return first !== second && this.bothGridNodes(first, second);
+  }
+
+  private bothGridNodes(first: Building, second: Building): boolean {
+    return this.isGridNode(first) && this.isGridNode(second);
   }
 
   private isGridNode(building: Building): boolean {
@@ -682,32 +716,37 @@ export default class GameWorld
   }
 
   public findApproach(building: Building): Point | null {
-    const cells = building.getCells();
-
-    for (const cell of cells) {
-      const approach = this.approachFor(cell);
-      if (approach) {
-        return approach;
-      }
-    }
-
-    return null;
+    return building.getCells().map((cell) => this.approachFor(cell)).find(isPoint) ?? null;
   }
 
   private approachFor(cell: Point): Point | null {
-    for (const [dx, dy] of NEIGHBOR_OFFSETS) {
-      const x = cell.getX() + dx;
-      const y = cell.getY() + dy;
-      if (this.map.isPassable(x, y)) {
-        return new Point(x, y);
-      }
-    }
-
-    return null;
+    return NEIGHBOR_OFFSETS.map(([dx, dy]) => new Point(cell.getX() + dx, cell.getY() + dy)).find(
+      (point) => this.map.isPassable(point.getX(), point.getY())
+    ) ?? null;
   }
 
   public getMap(): WorldMap {
     return this.map;
+  }
+
+  public depositUnder(building: Building): Deposit | null {
+    return this.map.getDepositAt(building.getX(), building.getY());
+  }
+
+  public isCellFree(x: number, y: number): boolean {
+    return this.map.isFree(x, y);
+  }
+
+  public buildingAt(x: number, y: number): Building | null {
+    return this.map.getBuildingAt(x, y);
+  }
+
+  public depositAt(x: number, y: number): Deposit | null {
+    return this.map.getDepositAt(x, y);
+  }
+
+  public inBounds(x: number, y: number): boolean {
+    return this.map.isInBounds(x, y);
   }
 
   public planRoadTo(building: Building): void {
@@ -721,10 +760,6 @@ export default class GameWorld
   private planLineFrom(from: Building, target: Building): boolean {
     const before = this.queue.size();
     const cells = this.lineCellsFrom(from, target);
-
-    if (cells.length === 0) {
-      return false;
-    }
 
     this.connectChain(from, cells);
 
@@ -743,18 +778,20 @@ export default class GameWorld
     );
   }
 
+  /**
+   * Связывает подряд идущие опоры: планировщик уже поставил здание на каждую
+   * клетку трассы, поэтому здание под клеткой существует.
+   */
   private connectChain(from: Building, cells: Point[]): void {
-    cells.reduce<Building | null>((previous, cell) => {
-      const pole = this.map.getBuildingAt(cell.getX(), cell.getY());
+    cells.reduce<Building>((previous, cell) => {
+      const pole = this.map.getBuildingAt(cell.getX(), cell.getY()) as Building;
 
-      return pole ? this.linkPrevious(previous, pole) : previous;
+      return this.linkPrevious(previous, pole);
     }, from);
   }
 
-  private linkPrevious(previous: Building | null, pole: Building): Building | null {
-    if (previous) {
-      this.connectPower(previous, pole);
-    }
+  private linkPrevious(previous: Building, pole: Building): Building {
+    this.connectPower(previous, pole);
 
     return pole;
   }
@@ -916,11 +953,19 @@ export default class GameWorld
   }
 
   public routeCost(start: Point | null, goal: Point | null): number {
-    return start && goal ? this.routeCostFrom(start, goal) : Number.POSITIVE_INFINITY;
+    return this.hasBothPoints(start, goal)
+      ? this.routeCostFrom(start as Point, goal as Point)
+      : Number.POSITIVE_INFINITY;
+  }
+
+  private hasBothPoints(start: Point | null, goal: Point | null): boolean {
+    return start !== null && goal !== null;
   }
 
   private routeCostFrom(start: Point, goal: Point): number {
-    return this.pathFinder.findPath(start, goal)?.cost ?? Number.POSITIVE_INFINITY;
+    const result = this.pathFinder.findPath(start, goal);
+
+    return result ? result.cost : Number.POSITIVE_INFINITY;
   }
 
   public canSpawnUnit(): boolean {
@@ -1013,4 +1058,8 @@ export default class GameWorld
   public getGodTools(): GodTools {
     return this.god;
   }
+}
+
+function isPoint(point: Point | null): point is Point {
+  return point !== null;
 }

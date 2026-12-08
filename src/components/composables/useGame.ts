@@ -75,19 +75,31 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
   });
 
   onBeforeUnmount(() => {
+    resetHandlers();
+    destroyGame();
+  });
+
+  function resetHandlers(): void {
     if (level) {
-      level.setSelectionChangeHandler(null);
-      level.setStoreChangeHandler(null);
-      level.setSimulationChangeHandler(null);
-      level.setPowerChangeHandler(null);
-      level.setGodChangeHandler(null);
+      clearHandlers(level);
     }
+  }
+
+  function clearHandlers(scene: Level): void {
+    scene.setSelectionChangeHandler(null);
+    scene.setStoreChangeHandler(null);
+    scene.setSimulationChangeHandler(null);
+    scene.setPowerChangeHandler(null);
+    scene.setGodChangeHandler(null);
+  }
+
+  function destroyGame(): void {
     if (game) {
       game.destroy(true);
     }
     game = null;
     level = null;
-  });
+  }
 
   function setGodTool(tool: GodTool | null): void {
     if (level) {
@@ -115,9 +127,11 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
   }
 
   function currentPointer(): Phaser.Input.Pointer | null {
-    const input = game ? game.input : undefined;
+    return game ? pointerFrom(game) : null;
+  }
 
-    return input ? input.mousePointer : null;
+  function pointerFrom(current: Phaser.Game): Phaser.Input.Pointer | null {
+    return current.input ? current.input.mousePointer : null;
   }
 
   function updateMouse(x: number, y: number): void {

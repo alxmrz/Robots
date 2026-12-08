@@ -88,11 +88,7 @@ export default class PathFinder {
   }
 
   private step(state: SearchState): void {
-    const current = state.queue.shift();
-
-    if (!current) {
-      return;
-    }
+    const current = state.queue.shift() as Point;
 
     this.markClosed(state, current);
     state.found = this.foundGoal(current, state.goal);
@@ -148,7 +144,7 @@ export default class PathFinder {
   }
 
   private costOf(key: string, state: SearchState): number {
-    return state.costs.get(key) ?? 0;
+    return state.costs.get(key) as number;
   }
 
   private isRevisitable(key: string, cost: number, state: SearchState): boolean {
@@ -178,9 +174,7 @@ export default class PathFinder {
   }
 
   private stepCost(point: Point): number {
-    const tile = this.map.getTile(point.getX(), point.getY());
-
-    return tile ? tile.getCost() : gameConfig.world.defaultTileCost;
+    return (this.map.getTile(point.getX(), point.getY()) as Tile).getCost();
   }
 
   private heuristic(point: Point, goal: Point): number {
@@ -208,7 +202,7 @@ export default class PathFinder {
   ): PathResult {
     const path = this.collectPath(parents, current);
 
-    return { path, cost: costs.get(this.key(current)) ?? 0 };
+    return { path, cost: costs.get(this.key(current)) as number };
   }
 
   private collectPath(parents: Map<string, Point>, from: Point): Point[] {

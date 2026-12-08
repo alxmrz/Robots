@@ -1004,3 +1004,15 @@ test("отмена инструмента возвращает выбор", func
   expect(info.kind).toBe("building");
   expect(info.building.type).toBe("hq");
 });
+
+test("выбор инструмента без мира не падает", function () {
+  const level = createLevel();
+
+  expect(() => level.setGodTool("meteor")).not.toThrow();
+});
+
+test("выбор инструмента до create не падает", function () {
+  const level = createLevel();
+
+  expect(() => level.applyGodTool(new Point(10, 10))).not.toThrow();
+});

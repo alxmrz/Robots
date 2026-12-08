@@ -28,10 +28,10 @@ export default class WorkforceNeed implements PlannerNeed {
   }
 
   private planOrder(factory: Building): boolean {
-    if (!this.world.canSpawnUnit()) {
-      return false;
-    }
+    return this.world.canSpawnUnit() && this.orderSomething(factory);
+  }
 
+  private orderSomething(factory: Building): boolean {
     return this.planBuilder(factory) || this.planTruck(factory);
   }
 
