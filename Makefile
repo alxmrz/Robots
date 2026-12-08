@@ -1,7 +1,7 @@
 NPM := npm
 JEST := npx jest
 
-.PHONY: init up build tests tests-unit tests-coverage lint lint-fix
+.PHONY: init up build tests tests-unit tests-coverage contract lint lint-fix
 
 ## init: установить зависимости, собрать проект, прогнать тесты и запустить
 init: install build tests up
@@ -26,11 +26,15 @@ tests:
 
 ## tests-unit: запустить только модульные тесты
 tests-unit:
-	$(NPM) run typecheck && $(NPM) run lint && $(JEST) tests/unit
+	$(NPM) run typecheck && $(NPM) run contract && $(NPM) run lint && $(JEST) tests/unit
 
 ## tests-coverage: запустить тесты с отчётом о покрытии
 tests-coverage:
-	$(NPM) run typecheck && $(NPM) run lint && $(JEST) --coverage
+	$(NPM) run typecheck && $(NPM) run contract && $(NPM) run lint && $(JEST) --coverage
+
+## contract: проверить инварианты языка и инструментов
+contract:
+	$(NPM) run contract
 
 ## lint: проверить код линтером
 lint:

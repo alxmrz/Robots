@@ -6,6 +6,41 @@ import globals from "globals";
 
 const COMPLEXITY_LIMIT = 2;
 
+const DOMAIN_FILES = [
+  "src/ai/**/*.ts",
+  "src/buildings/**/*.ts",
+  "src/config/**/*.ts",
+  "src/construction/**/*.ts",
+  "src/core/**/*.ts",
+  "src/economy/**/*.ts",
+  "src/energy/**/*.ts",
+  "src/god/**/*.ts",
+  "src/libs/**/*.ts",
+  "src/logistics/**/*.ts",
+  "src/pathfinding/**/*.ts",
+  "src/production/**/*.ts",
+  "src/units/**/*.ts",
+  "src/world/**/*.ts",
+];
+
+const DOMAIN_ENGINE_IMPORTS = {
+  patterns: [
+    {
+      group: [
+        "phaser",
+        "phaser/*",
+        "phaser4-rex-plugins",
+        "phaser4-rex-plugins/*",
+        "vue",
+        "vue/*",
+        "**/scene/*",
+        "**/components/*",
+      ],
+      message: "Домен не импортирует Phaser, Vue и слой адаптеров.",
+    },
+  ],
+};
+
 const SHARED_RULES = {
   complexity: ["error", COMPLEXITY_LIMIT],
   "no-console": "error",
@@ -42,6 +77,37 @@ export default tseslint.config(
       parserOptions: {
         parser: tseslint.parser,
       },
+    },
+    rules: {
+      "vue/block-lang": ["error", { script: { lang: "ts", required: true, allowNoLang: false } }],
+      "vue/component-api-style": ["error", ["script-setup"]],
+    },
+  },
+  {
+    files: DOMAIN_FILES,
+    rules: {
+      "no-restricted-imports": ["error", DOMAIN_ENGINE_IMPORTS],
+    },
+  },
+  {
+    files: ["src/ai/**/*.ts", "src/god/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name='getMap']",
+          message: "Домен не запрашивает карту: используйте узкий контракт мира.",
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/**/*.js", "src/**/*.jsx", "tests/**/*.js", "tests/**/*.jsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: "Program", message: "JavaScript-модули запрещены: только .ts/.tsx." },
+      ],
     },
   },
   {

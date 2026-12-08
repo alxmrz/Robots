@@ -20,13 +20,18 @@
 - Запуск: `npm start` (раздаёт `dist/`); сначала нужен `npm run build`.
 - Проверка типов: `npm run typecheck` (`vue-tsc --noEmit`); наблюдение —
   `npm run typecheck:watch`.
-- Сборка: `npm run build` (сначала `typecheck` и `lint`).
-- Тесты: `npm run tests` (сначала `typecheck` и `lint`).
+- Сборка: `npm run build` (сначала `typecheck`, `contract` и `lint`).
+- Тесты: `npm run tests` (сначала `typecheck`, `contract` и `lint`).
+- Контракт инструментов: `npm run contract` (`scripts/check-contract.mjs`) — проверяет то,
+  что не выражается линтером: строгий `tsconfig.json`, `typecheck` в скриптах, порог покрытия.
 - Линтер: `npm run lint` (`eslint .`); автоисправления — `npm run lint:fix`.
   Встроен в `build`/`tests`/`tests-coverage`, поэтому `make tests` не обойти.
-- Один тест: `npx jest tests/unit/tools/PriorityQueue.test.ts` (или `npm run tests -- <path>`;
-  прямой `npx jest` минует проверку типов и линтер).
-- Обёртка: `make init|up|build|tests|tests-unit|tests-coverage|lint|lint-fix` (`Makefile`).
+- Один тест: `npx jest tests/unit/libs/PriorityQueue.test.ts` (или `npm run tests -- <path>`;
+  прямой `npx jest` минует проверку типов, контракт и линтер).
+- Обёртка: `make init|up|build|tests|tests-unit|tests-coverage|contract|lint|lint-fix`
+  (`Makefile`).
+- CI (`.github/workflows/ci.yml`) гоняет `npm ci`, `typecheck`, `contract`, `lint` и
+  `jest --coverage` на push и pull request; локальный эквивалент — `npm run tests-coverage`.
 
 Обновляйте этот раздел, когда меняются команды запуска.
 
@@ -42,6 +47,30 @@
   контракт в исполняемом виде; его замечания обязательны к исправлению.
 - Работа после правок: запустить `npm run lint` и устранить замечания исправлением кода.
   `eslint-disable` и ослабление правил в `eslint.config.mjs` — не способ закрыть замечание.
+
+### Контракт языка и инструментов
+
+Инварианты языка и инструментов исполняются двумя способами: линтером
+(`eslint.config.mjs`) и скриптом `scripts/check-contract.mjs` (`npm run contract`).
+Линтер закрывает то, что выражается правилом AST; скрипт — то, что живёт в конфигах
+(`tsconfig.json`, `package.json`, `Makefile`, `babel.config.js`) и не видно линтеру.
+Ослаблять эти настройки без отдельного решения нельзя.
+
+- `tsconfig.json` остаётся строгим: `strict`, `noUncheckedIndexedAccess`, `isolatedModules`
+  включены, `noImplicitAny` не выключен; алиас `@app/* → src/*` и `include` покрывают
+  `src/**/*.ts`, `src/**/*.vue`, `tests/**/*.ts`.
+- `npm run typecheck` — `vue-tsc --noEmit`, `typecheck:watch` добавляет `--watch`;
+  `build`/`tests`/`tests-coverage` и `Makefile` (`tests-unit`, `tests-coverage`) вызывают
+  `typecheck` до тестов.
+- Покрытие считается только по `src/**/*.ts` и держит порог 100 по `statements`, `branches`,
+  `functions`, `lines`; `moduleFileExtensions` содержит `ts`/`tsx`, Babel использует
+  `@babel/preset-typescript`.
+- Предел сложности в линтере — `COMPLEXITY_LIMIT = 2`, то же число, что в правиле проекта.
+
+Линтер исполняет: `.vue` только с `<script setup lang="ts">` (`vue/block-lang`,
+`vue/component-api-style`); домен не импортирует Phaser/Vue/слой адаптеров
+(`no-restricted-imports`); в `src/ai` и `src/god` нет `getMap()` (`no-restricted-syntax`);
+в `src/` и `tests/` нет `.js`/`.jsx` (`no-restricted-syntax`).
 
 ## 4. Layout / wiring
 
@@ -112,8 +141,11 @@
   правил П1…Пn, `tasks.md` — вертикальные срезы с демо-строкой. Правила артефактов лежат в
   `openspec/config.yaml` (`rules:`), их и правьте, если формат генерации нужно поменять.
 - Конфиги: `tsconfig.json`, `webpack.config.js`, `babel.config.js`, секция `jest` в
-  `package.json`.
-- `tests/unit/tooling/` — контракт языка: `ProjectLanguage`, `LayerBoundaries`.
+  `package.json`, `eslint.config.mjs`.
+- `scripts/check-contract.mjs` — исполняемый контракт того, что не выражается линтером
+  (`npm run contract`).
+- `.github/workflows/ci.yml` — CI на каждый push и pull request: `npm ci`, затем
+  `typecheck`, `contract`, `lint` и `jest --coverage` (порог 100 встроен в конфиг Jest).
 
 ## 5. Gotchas
 
@@ -156,7 +188,7 @@
 - Домен не отдаёт карту наружу: `PlanningWorld` даёт `depositUnder` и `isCellFree`,
   `GodWorld` — `buildingAt`, `depositAt`, `inBounds`; `getMap()` в этих контрактах нет.
   `GameWorld.getMap()` остаётся для сцены и тестов, но не для доменных соседей. Запрет
-  охраняет `tests/unit/tooling/LayerBoundaries.test.ts` («домен не запрашивает карту»).
+  исполняет линтер (`no-restricted-syntax` в `src/ai` и `src/god`).
 - Режим бога живёт в домене `src/god/`: инструменты применяются только внутри
   `GameWorld.update` (первым шагом), поэтому на паузе мишень видна, а удар, снос и новое
   месторождение не наступают. Не применяйте инструменты прямо из обработчика клика.
@@ -189,6 +221,13 @@
   отстраивается.
 - ESLint 10 (flat config `eslint.config.mjs`) требует Node ≥ 22.13. `.vue` разбирает
   `vue-eslint-parser` с `@typescript-eslint/parser` внутри.
+- Инварианты слоёв и языка в линтере: `no-restricted-imports` запрещает домену
+  `phaser`/`vue`/`phaser4-rex-plugins` и импорты из `**/scene/*`, `**/components/*`
+  (группы сравниваются как glob, относительные пути тоже ловятся); `no-restricted-syntax`
+  запрещает `getMap()` в `src/ai`/`src/god` и `Program` в `src/**/*.js`/`tests/**/*.js`;
+  `vue/block-lang` и `vue/component-api-style` требуют `<script setup lang="ts">`.
+  Файлов `.vue` без `<script setup lang="ts">` и `.js` в исходниках быть не может — это
+  красный `npm run lint`, а не пожелание.
 - `@typescript-eslint/explicit-member-accessibility` — `error`: у каждого члена класса
   обязателен `public`/`private`/`protected`. `complexity` — `error`, max 2 (как в правиле
   проекта). `no-console`, `no-explicit-any`, `consistent-type-imports` — `error`;
