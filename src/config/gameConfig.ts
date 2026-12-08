@@ -152,6 +152,8 @@ export interface GameConfig {
     powerPlantFuelAmount: number;
     powerPlantFuelIntervalSeconds: number;
     powerLineRadius: number;
+    powerLinkRangeTiles: number;
+    powerLinkCost: Partial<Record<ResourceType, number>>;
     consumption: Record<string, number>;
   };
   production: {
@@ -175,7 +177,7 @@ export interface GameConfig {
     resourceThreshold: number;
     freeCapacityRatio: number;
     freeBuildersMinimum: number;
-    powerLineBudget: number;
+    powerPolesPerPlan: number;
   };
   god: {
     meteorRadiusTiles: number;
@@ -333,7 +335,7 @@ const gameConfig: GameConfig = {
       factory: { stone: 20, steel: 10 },
       converter: { stone: 15, steel: 15 },
       powerPlant: { stone: 50, steel: 50 },
-      powerLine: { stone: 5, steel: 1, wire: 1 },
+      powerLine: { stone: 5, steel: 1 },
       road: { stone: 1 },
     },
     buildSeconds: {
@@ -368,6 +370,8 @@ const gameConfig: GameConfig = {
     powerPlantFuelAmount: 1,
     powerPlantFuelIntervalSeconds: 60,
     powerLineRadius: 5,
+    powerLinkRangeTiles: 10,
+    powerLinkCost: { wire: 1 },
     consumption: {
       warehouse: 5,
       mine: 20,
@@ -401,7 +405,7 @@ const gameConfig: GameConfig = {
     resourceThreshold: 100,
     freeCapacityRatio: 0.2,
     freeBuildersMinimum: 2,
-    powerLineBudget: 40,
+    powerPolesPerPlan: 12,
   },
   god: {
     meteorRadiusTiles: 5,

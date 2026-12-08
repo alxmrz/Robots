@@ -43,8 +43,9 @@ function runUntil(world: GameWorld, predicate: () => boolean): boolean {
  * явно добавленные потребители.
  */
 function placeGrid(world: GameWorld): void {
-  world.addActiveBuilding("powerPlant", new Point(LINE.getX() + 1, LINE.getY()));
-  world.addActiveBuilding("powerLine", LINE);
+  const plant = world.addActiveBuilding("powerPlant", new Point(LINE.getX() + 1, LINE.getY()));
+  const line = world.addActiveBuilding("powerLine", LINE);
+  world.connectPower(plant, line);
 }
 
 function drainFuel(world: GameWorld): void {

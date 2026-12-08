@@ -62,13 +62,13 @@ test("стоимость отдаётся копией", function () {
   expect(warehouse.getCost().stone).toBe(50);
 });
 
-test("смета ЛЭП с проводом", function () {
+test("смета ЛЭП без провода", function () {
   const line = registry.get("powerLine");
 
   expect(line.getWidth()).toBe(1);
   expect(line.getHeight()).toBe(1);
   expect(line.getMaxHp()).toBe(200);
-  expect(line.getCost()).toEqual({ stone: 5, steel: 1, wire: 1 });
+  expect(line.getCost()).toEqual({ stone: 5, steel: 1 });
   expect(line.getConsumption()).toBe(0);
 });
 

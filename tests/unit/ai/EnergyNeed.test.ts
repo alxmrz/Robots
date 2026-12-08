@@ -83,17 +83,29 @@ test("энергии хватает — тишина", function () {
   expect(planPowerLinesTo).not.toHaveBeenCalled();
 });
 
-test("незавершённая линия — тишина", function () {
+test("незавершённая линия не блокирует новые шаги", function () {
   const { need, world } = makeNeed();
-  consumer(world);
+  const mine = consumer(world);
   addBuilding(world, "powerPlant", 44, 40);
   addBuilding(world, "powerLine", 41, 40, "planned");
   coverWithLine(world, false);
   const planPowerLinesTo = jest.fn(() => true);
   world.planPowerLinesTo = planPowerLinesTo;
 
-  expect(need.plan()).toBe(false);
-  expect(planPowerLinesTo).not.toHaveBeenCalled();
+  expect(need.plan()).toBe(true);
+  expect(planPowerLinesTo).toHaveBeenCalledWith(mine);
+});
+
+test("дальний потребитель получает цепочку опор", function () {
+  const { need, world } = makeNeed();
+  const mine = addBuilding(world, "mine", 70, 40, "active");
+  addBuilding(world, "powerPlant", 44, 40);
+  coverWithLine(world, false);
+  const planPowerLinesTo = jest.fn(() => true);
+  world.planPowerLinesTo = planPowerLinesTo;
+
+  expect(need.plan()).toBe(true);
+  expect(planPowerLinesTo).toHaveBeenCalledWith(mine);
 });
 
 test("мощности мало — вторая АЭС", function () {

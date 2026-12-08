@@ -20,6 +20,18 @@ export interface PowerLineZone {
   radius: number;
 }
 
+/** Конец связи в координатах центров площадок, без доменного `Point`. */
+export interface PowerLinkCell {
+  x: number;
+  y: number;
+}
+
+/** Снимок проложенной связи для сцены и панели наблюдателя. */
+export interface PowerLinkInfo {
+  first: PowerLinkCell;
+  second: PowerLinkCell;
+}
+
 /** Питание здания: `null` — здание не является потребителем энергии. */
 export type PoweredState = boolean | null;
 

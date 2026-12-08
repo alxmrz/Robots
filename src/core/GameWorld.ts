@@ -45,7 +45,8 @@ import type { ResourceStoreSnapshot } from "@app/economy/ResourceStore";
 import type { UnitType } from "@app/units/Unit";
 import type { SupplySource } from "@app/logistics/Dispatcher";
 import PowerNetwork from "@app/energy/PowerNetwork";
-import type { PowerInfo, PowerLineZone } from "@app/energy/PowerInfo";
+import PowerLink from "@app/energy/PowerLink";
+import type { PowerInfo, PowerLineZone, PowerLinkInfo } from "@app/energy/PowerInfo";
 import type { PowerWorld } from "@app/energy/PowerNetwork";
 import GodTools from "@app/god/GodTools";
 import type { GodWorld } from "@app/god/GodWorld";
@@ -66,8 +67,11 @@ export interface PathTrace {
   roadFlags: boolean[];
 }
 
+/** Итог команды «соединить»: успех или причина отказа. */
+export type ConnectResult = "ok" | "not_node" | "too_far" | "linked" | "no_wire";
+
 export default class GameWorld
-  implements LogisticsWorld, ProductionWorld, PowerWorld, PlanningWorld, GodWorld
+  implements LogisticsWorld, ProductionWorld, PlanningWorld, GodWorld
 {
   private map: WorldMap;
 
@@ -109,6 +113,8 @@ export default class GameWorld
 
   private power: PowerNetwork;
 
+  private powerLinks: PowerLink[];
+
   private pendingRebuilds: BuildingType[];
 
   private god: GodTools;
@@ -131,6 +137,7 @@ export default class GameWorld
     this.dispatcher = new Dispatcher(this.requests, this.store);
     this.storePicker = new StorePicker();
     this.power = new PowerNetwork();
+    this.powerLinks = [];
     this.pendingRebuilds = [];
     this.production = new ProductionManager(this);
     this.plannerPlacement = new PlannerPlacement(map, this.placement, this.registry);
@@ -288,10 +295,15 @@ export default class GameWorld
   private removeDestroyed(building: Building): void {
     this.removeBuildingTasks(building);
     this.abortTrucksFor(building);
+    this.removePowerLinksFor(building);
     this.map.removeBuilding(building);
     this.store.removeWarehouse(building);
     this.production.forget(building);
     this.rememberRebuild(building);
+  }
+
+  private removePowerLinksFor(building: Building): void {
+    this.powerLinks = this.powerLinks.filter((link) => !link.connects(building));
   }
 
   private abortTrucksFor(building: Building): void {
@@ -578,7 +590,19 @@ export default class GameWorld
   }
 
   public tickPower(elapsedMs: number): void {
-    this.power.update(elapsedMs, this);
+    this.power.update(elapsedMs, this.powerWorld());
+  }
+
+  /**
+   * Адаптер `PowerWorld`: сеть получает сырые связи для топологии, а мир и
+   * сцена работают со снимком `PowerLinkInfo`.
+   */
+  private powerWorld(): PowerWorld {
+    return {
+      getBuildings: () => this.getBuildings(),
+      takeFuel: (building) => this.takeFuel(building),
+      getPowerLinks: () => this.powerLinks.slice(),
+    };
   }
 
   public isPowered(building: Building): boolean {
@@ -591,6 +615,66 @@ export default class GameWorld
 
   public getLineZones(): PowerLineZone[] {
     return this.power.getLineZones();
+  }
+
+  public getPowerLinks(): PowerLinkInfo[] {
+    return this.power.getPowerLinks();
+  }
+
+  /**
+   * Мгновенная команда «соединить»: проверяет узлы, дальность и повтор, затем
+   * атомарно списывает провод со складов и добавляет связь. Задачи строителю не
+   * создаются: связь не занимает клеток и не тикает.
+   */
+  public connectPower(first: Building, second: Building): ConnectResult {
+    const rejection = this.linkRejection(first, second);
+
+    if (rejection) {
+      return rejection;
+    }
+
+    if (!this.spendWire(second)) {
+      return "no_wire";
+    }
+
+    this.powerLinks.push(new PowerLink(first, second));
+
+    return "ok";
+  }
+
+  private linkRejection(first: Building, second: Building): ConnectResult | null {
+    if (!this.areGridNodes(first, second)) {
+      return "not_node";
+    }
+
+    return this.linkLengthRejection(new PowerLink(first, second));
+  }
+
+  private linkLengthRejection(link: PowerLink): ConnectResult | null {
+    if (link.getLengthTiles() > gameConfig.energy.powerLinkRangeTiles) {
+      return "too_far";
+    }
+
+    return this.powerLinkExists(link) ? "linked" : null;
+  }
+
+  private areGridNodes(first: Building, second: Building): boolean {
+    return first !== second && this.isGridNode(first) && this.isGridNode(second);
+  }
+
+  private isGridNode(building: Building): boolean {
+    return building.getState() !== "destroyed" && this.isGridPart(building);
+  }
+
+  private powerLinkExists(candidate: PowerLink): boolean {
+    return this.powerLinks.some(
+      (link) =>
+        link.getFirst() === candidate.getFirst() && link.getSecond() === candidate.getSecond()
+    );
+  }
+
+  private spendWire(near: Building): boolean {
+    return this.takeInputs(near, gameConfig.energy.powerLinkCost);
   }
 
   public takeFuel(building: Building): boolean {
@@ -631,28 +715,58 @@ export default class GameWorld
   }
 
   public planPowerLinesTo(target: Building): boolean {
-    return this.gridOrigins().some((from) => this.lineCellsFrom(from, target).length > 0);
+    return this.gridOrigins().some((from) => this.planLineFrom(from, target));
   }
 
-  private lineCellsFrom(from: Point, target: Building): Point[] {
+  private planLineFrom(from: Building, target: Building): boolean {
+    const before = this.queue.size();
+    const cells = this.lineCellsFrom(from, target);
+
+    if (cells.length === 0) {
+      return false;
+    }
+
+    this.connectChain(from, cells);
+
+    return this.queue.size() > before;
+  }
+
+  private lineCellsFrom(from: Building, target: Building): Point[] {
+    const origin = new Point(from.getX(), from.getY());
+
     return this.powerLinePlanner.plan(
       this.map,
       this.queue,
-      from,
+      origin,
       target,
-      gameConfig.planner.powerLineBudget
+      gameConfig.planner.powerPolesPerPlan
     );
   }
 
-  private gridOrigins(): Point[] {
+  private connectChain(from: Building, cells: Point[]): void {
+    cells.reduce<Building | null>((previous, cell) => {
+      const pole = this.map.getBuildingAt(cell.getX(), cell.getY());
+
+      return pole ? this.linkPrevious(previous, pole) : previous;
+    }, from);
+  }
+
+  private linkPrevious(previous: Building | null, pole: Building): Building | null {
+    if (previous) {
+      this.connectPower(previous, pole);
+    }
+
+    return pole;
+  }
+
+  private gridOrigins(): Building[] {
     return this.map
       .getBuildings()
-      .filter((building) => this.isGridSource(building) && this.hasFreeNeighbor(building))
-      .map((building) => new Point(building.getX(), building.getY()));
+      .filter((building) => this.isGridSource(building) && this.hasFreeNeighbor(building));
   }
 
   private isGridSource(building: Building): boolean {
-    return building.getState() === "active" && this.isGridPart(building);
+    return building.getState() === "active" && building.getDefinition().isEnergySource();
   }
 
   private isGridPart(building: Building): boolean {

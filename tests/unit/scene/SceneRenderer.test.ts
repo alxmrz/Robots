@@ -4,6 +4,7 @@ import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
 import { withSceneStubs } from "../../helpers/scene";
+import { graphicsStub } from "../../helpers/scene";
 import type { ShapeStub, TextStub } from "../../helpers/scene";
 import type { ResourceType } from "@app/economy/ResourceType";
 import type { DepositShape, SceneLike } from "@app/scene/SceneRenderer";
@@ -114,6 +115,7 @@ function makeWorld(overrides: Partial<{ buildings: Building[]; units: Unit[] }> 
     getUnits: () => overrides.units ?? [],
     getLastPath: () => null,
     getLineZones: () => [],
+    getPowerLinks: () => [],
     getGodInfo: () => ({ meteorTargets: [] }),
   } as unknown as GameWorld;
 }
@@ -805,6 +807,7 @@ test("refreshPath рисует путь из мира", function () {
     getUnits: () => [],
     getLastPath: () => trace,
     getLineZones: () => [],
+    getPowerLinks: () => [],
     getGodInfo: () => ({ meteorTargets: [] }),
   } as unknown as GameWorld;
 
@@ -830,13 +833,17 @@ test("снимок без поля состояния не ломает подп
   expect((renderer.getUnitLabel(truck) as TextStub).text).toBe("");
 });
 
-function makeZoneWorld(zones: { cell: Point; radius: number }[]): GameWorld {
+function makeZoneWorld(
+  zones: { cell: Point; radius: number }[],
+  links: { first: { x: number; y: number }; second: { x: number; y: number } }[] = []
+): GameWorld {
   return {
     getDeposits: () => [],
     getBuildings: () => [],
     getUnits: () => [],
     getLastPath: () => null,
     getLineZones: () => zones,
+    getPowerLinks: () => links,
     getGodInfo: () => ({ meteorTargets: [] }),
   } as unknown as GameWorld;
 }
@@ -882,6 +889,45 @@ test("несколько линий — несколько зон", function () 
   expect(scene.add.graphics).toHaveBeenCalledTimes(2);
 });
 
+test("связи опор рисуются линиями", function () {
+  const { scene, renderer } = makePathScene();
+  const created: Record<string, jest.Mock>[] = [];
+  (scene.add.graphics as jest.Mock).mockImplementation(() => {
+    const stub = graphicsStub();
+    created.push(stub);
+    return stub;
+  });
+
+  renderer.refresh(makeZoneWorld([{ cell: new Point(3, 4), radius: 5 }]));
+  const zones = created.length;
+
+  renderer.refresh(
+    makeZoneWorld(
+      [{ cell: new Point(3, 4), radius: 5 }],
+      [{ first: { x: 3, y: 4 }, second: { x: 9, y: 4 } }]
+    )
+  );
+
+  const link = created[created.length - 1]!;
+  expect(created.length - zones).toBe(2);
+  expect(link.lineTo).toHaveBeenCalledWith(9 * 50 + 25, 4 * 50 + 25);
+});
+
+test("разрушенная опора теряет связь", function () {
+  const { renderer } = makePathScene();
+  const withLink = makeZoneWorld(
+    [{ cell: new Point(3, 4), radius: 5 }],
+    [{ first: { x: 3, y: 4 }, second: { x: 9, y: 4 } }]
+  );
+
+  renderer.refresh(withLink);
+  expect((renderer as unknown as { zoneGraphics: unknown[] }).zoneGraphics).toHaveLength(2);
+
+  renderer.refresh(makeZoneWorld([]));
+
+  expect((renderer as unknown as { zoneGraphics: unknown[] }).zoneGraphics).toHaveLength(0);
+});
+
 function makeGodWorld(targets: Point[]): GameWorld {
   return {
     getDeposits: () => [],
@@ -889,6 +935,7 @@ function makeGodWorld(targets: Point[]): GameWorld {
     getUnits: () => [],
     getLastPath: () => null,
     getLineZones: () => [],
+    getPowerLinks: () => [],
     getGodInfo: () => ({ meteorTargets: targets }),
   } as unknown as GameWorld;
 }
@@ -1019,6 +1066,7 @@ function makeDepositWorld(deposits: Deposit[]): GameWorld {
     getUnits: () => [],
     getLastPath: () => null,
     getLineZones: () => [],
+    getPowerLinks: () => [],
     getGodInfo: () => ({ meteorTargets: [] }),
   } as unknown as GameWorld;
 }

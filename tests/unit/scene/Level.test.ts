@@ -681,8 +681,9 @@ test("карточка здания с питанием", function () {
   const hq = world.getBuildings().find((building) => building.getType() === "hq")!;
   const x = hq.getX() + hq.getWidth() + 1;
   const y = hq.getY();
-  world.addActiveBuilding("powerPlant", new Point(x + 1, y));
-  world.addActiveBuilding("powerLine", new Point(x, y));
+  const plant = world.addActiveBuilding("powerPlant", new Point(x + 1, y));
+  const line = world.addActiveBuilding("powerLine", new Point(x, y));
+  world.connectPower(plant, line);
   world.addActiveBuilding("mine", new Point(x + 3, y));
   world.tickPower(1000);
 

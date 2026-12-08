@@ -82,8 +82,10 @@ export default class PowerLink {
 public connectPower(first: Building, second: Building): "ok" | "not_node" | "too_far" | "linked" | "no_wire";
 ```
 
-- Проверки по порядку: оба конца — узлы сети (`isGridSource`/`isGridPart` и активны); длина ≤
-  `energy.powerLinkRangeTiles`; связи ещё нет; провод есть на складах.
+- Проверки по порядку: оба конца — узлы сети (`isGridPart`: штаб, АЭС или опора) и не разрушены;
+  длина ≤ `energy.powerLinkRangeTiles`; связи ещё нет; провод есть на складах. Связь с планируемой
+  или строящейся опорой допустима, но топологию она проводит только после активации обоих концов:
+  активность проверяет `PowerLink.isValid`.
 - Списание — через `StorePicker.plan(network, { wire: 1 }, travelCost, second)` и `apply`, то есть
   атомарно и по ближайшим складам, как производство. При неудаче плана возвращается `"no_wire"` и
   мир не меняется.

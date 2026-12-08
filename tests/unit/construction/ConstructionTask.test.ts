@@ -124,16 +124,12 @@ test("остаток по отсутствующему в смете типу �
   expect(task.getRemaining("iron_ore")).toBe(0);
 });
 
-test("смета ЛЭП ждёт провод", function () {
+test("смета опоры не ждёт провод", function () {
   const building = makeBuilding("powerLine", 10, 10, "planned");
   const task = ConstructionTask.forBuild(definition("powerLine"), building);
 
   task.deliver("stone", 5);
   task.deliver("steel", 1);
-
-  expect(task.isReady()).toBe(false);
-
-  task.deliver("wire", 1);
 
   expect(task.isReady()).toBe(true);
 });

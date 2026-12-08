@@ -1,5 +1,7 @@
 import GameWorld from "@app/core/GameWorld";
 import WorldMap from "@app/world/WorldMap";
+import MapGenerator from "@app/world/MapGenerator";
+import Random from "@app/core/Random";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
@@ -34,6 +36,12 @@ function runUntil(world: GameWorld, predicate: () => boolean): boolean {
   }
 
   return predicate();
+}
+
+function makeSeedWorld(): GameWorld {
+  const map = new MapGenerator(new WorldMap(), new Random(gameConfig.world.seed)).generate() as WorldMap;
+
+  return new GameWorld(map);
 }
 
 test("планировщик ставит АЭС и ЛЭП", function () {
@@ -140,3 +148,58 @@ test("повреждённое здание получает ремонт", func
 
   expect(repairs(world)).toBeGreaterThan(0);
 });
+
+function hasActive(world: GameWorld, type: string): boolean {
+  return world
+    .getBuildings()
+    .some((building) => building.getType() === type && building.getState() === "active");
+}
+
+test("поселение строит завод и юнитов", function () {
+  const world = makeSeedWorld();
+  const startingUnits = world.getUnits().length;
+
+  const cycle = runUntil(
+    world,
+    () =>
+      hasActive(world, "factory") &&
+      hasActive(world, "converter") &&
+      world.getUnits().length > startingUnits
+  );
+
+  expect(cycle).toBe(true);
+  expect(hasActive(world, "powerPlant")).toBe(true);
+  expect(world.getBuildings().some((building) => building.getType() === "powerLine")).toBe(true);
+});
+
+test("метеорит и восстановление не останавливают развитие", function () {
+  const world = makeSeedWorld();
+  const startingUnits = world.getUnits().length;
+  const cycle = runUntil(
+    world,
+    () => hasActive(world, "factory") && world.getUnits().length > startingUnits
+  );
+  expect(cycle).toBe(true);
+
+  const victim = firstMine(world);
+  expect(victim).toBeDefined();
+  const minesBefore = mineCount(world);
+  world.getGodTools().strike(new Point(victim!.getX(), victim!.getY()));
+  world.update(gameConfig.god.meteorFlightSeconds * 1000);
+
+  const rebuilt = runUntil(
+    world,
+    () => mineCount(world) >= minesBefore && hasActive(world, "factory")
+  );
+
+  expect(world.getBuildings()).not.toContain(victim);
+  expect(rebuilt).toBe(true);
+});
+
+function firstMine(world: GameWorld) {
+  return world.getBuildings().find((building) => building.getType() === "mine");
+}
+
+function mineCount(world: GameWorld): number {
+  return world.getBuildings().filter((building) => building.getType() === "mine").length;
+}

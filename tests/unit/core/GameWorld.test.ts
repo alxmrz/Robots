@@ -830,6 +830,7 @@ function makeGrid(world: GameWorld): { plant: Building; line: Building; consumer
   const y = hq.getY();
   const plant = world.addActiveBuilding("powerPlant", new Point(x + 1, y));
   const line = world.addActiveBuilding("powerLine", new Point(x, y));
+  world.connectPower(plant, line);
   const mine = world.addActiveBuilding("mine", new Point(x + 3, y));
 
   return { plant, line, consumer: mine };
@@ -911,13 +912,99 @@ test("getLineZones отдаёт зоны активных ЛЭП", function () {
   expect(zones[0]!.radius).toBe(gameConfig.energy.powerLineRadius);
 });
 
+test("connectPower списывает провод", function () {
+  const world = makeWorld();
+  const plant = world.addActiveBuilding("powerPlant", new Point(30, 30));
+  const line = world.addActiveBuilding("powerLine", new Point(32, 30));
+  const before = world.getStore().getTotal("wire");
+
+  expect(world.connectPower(plant, line)).toBe("ok");
+  expect(world.getStore().getTotal("wire")).toBe(
+    before - (gameConfig.energy.powerLinkCost.wire ?? 0)
+  );
+  expect(world.getQueue().isEmpty()).toBe(true);
+});
+
+test("connectPower без провода отказывает", function () {
+  const world = makeWorld();
+  const plant = world.addActiveBuilding("powerPlant", new Point(30, 30));
+  const line = world.addActiveBuilding("powerLine", new Point(32, 30));
+  drainWire(world);
+
+  expect(world.connectPower(plant, line)).toBe("no_wire");
+  expect(world.getStore().getTotal("wire")).toBe(0);
+});
+
+test("connectPower отклоняет пролёт длиннее предела", function () {
+  const world = makeWorld();
+  const plant = world.addActiveBuilding("powerPlant", new Point(30, 30));
+  const far = world.addActiveBuilding(
+    "powerLine",
+    new Point(30 + gameConfig.energy.powerLinkRangeTiles + 2, 30)
+  );
+
+  expect(world.connectPower(plant, far)).toBe("too_far");
+});
+
+test("connectPower отклоняет не-узел", function () {
+  const world = makeWorld();
+  const plant = world.addActiveBuilding("powerPlant", new Point(30, 30));
+  const mine = world.addActiveBuilding("mine", new Point(32, 30));
+
+  expect(world.connectPower(plant, mine)).toBe("not_node");
+});
+
+test("повторная связь не тратит провод", function () {
+  const world = makeWorld();
+  const plant = world.addActiveBuilding("powerPlant", new Point(30, 30));
+  const line = world.addActiveBuilding("powerLine", new Point(32, 30));
+  world.connectPower(plant, line);
+  const after = world.getStore().getTotal("wire");
+
+  expect(world.connectPower(plant, line)).toBe("linked");
+  expect(world.getStore().getTotal("wire")).toBe(after);
+});
+
+test("снос опоры убирает её связи", function () {
+  const world = makeWorld();
+  const plant = world.addActiveBuilding("powerPlant", new Point(30, 30));
+  const line = world.addActiveBuilding("powerLine", new Point(32, 30));
+  world.connectPower(plant, line);
+
+  world.damageBuilding(line, line.getMaxHp());
+  world.cleanupDestroyed();
+
+  world.tickPower(POWER_SECOND_MS);
+  expect(world.getPowerLinks()).toHaveLength(0);
+});
+
+test("getPowerLinks отдаёт снимок связей", function () {
+  const world = makeWorld();
+  const plant = world.addActiveBuilding("powerPlant", new Point(30, 30));
+  const line = world.addActiveBuilding("powerLine", new Point(32, 30));
+  world.connectPower(plant, line);
+  world.tickPower(POWER_SECOND_MS);
+
+  expect(world.getPowerLinks()).toEqual([
+    { first: { x: 30, y: 30 }, second: { x: 32, y: 30 } },
+  ]);
+});
+
+function drainWire(world: GameWorld): void {
+  world
+    .getStore()
+    .getStores()
+    .forEach((store) => store.remove("wire", store.getAmount("wire")));
+}
+
 test("производство получает питание из сети", function () {
   const world = makeWorld();
   const hq = findBuilding(world, "hq");
   const x = hq.getX() + hq.getWidth() + 1;
   const y = hq.getY();
-  world.addActiveBuilding("powerPlant", new Point(x + 1, y));
-  world.addActiveBuilding("powerLine", new Point(x, y));
+  const plant = world.addActiveBuilding("powerPlant", new Point(x + 1, y));
+  const line = world.addActiveBuilding("powerLine", new Point(x, y));
+  world.connectPower(plant, line);
   const factory = world.addActiveBuilding("factory", new Point(x + 3, y));
   const store = world.getStore().getStore(findBuilding(world, "warehouse"))!;
   store.add("iron_ore", 2);
@@ -941,6 +1028,35 @@ test("площадка ЛЭП через мир", function () {
   expect(world.getQueue().size()).toBeGreaterThan(0);
   expect(world.getBuildings().some((building) => building.getType() === "powerLine")).toBe(true);
   expect(plant.getState()).toBe("active");
+});
+
+test("planPowerLinesTo соединяет опоры связями", function () {
+  const world = makeWorld();
+  const hq = findBuilding(world, "hq");
+  world.addActiveBuilding("powerPlant", new Point(hq.getX() + hq.getWidth() + 2, hq.getY()));
+  const mine = world.addActiveBuilding("mine", new Point(hq.getX(), hq.getY() + 8));
+
+  world.planPowerLinesTo(mine);
+  world
+    .getBuildings()
+    .filter((building) => building.getType() === "powerLine")
+    .forEach((pole) => pole.setState("active"));
+  world.tickPower(POWER_SECOND_MS);
+
+  const links = world.getPowerLinks();
+  const gridCells = world
+    .getBuildings()
+    .filter(
+      (building) =>
+        building.getDefinition().isEnergySource() || building.getType() === "powerLine"
+    )
+    .map((building) => `${building.getX()},${building.getY()}`);
+
+  expect(links.length).toBeGreaterThanOrEqual(1);
+  links.forEach((link) => {
+    expect(gridCells).toContain(`${link.first.x},${link.first.y}`);
+    expect(gridCells).toContain(`${link.second.x},${link.second.y}`);
+  });
 });
 
 test("без узла сети ЛЭП не планируется", function () {

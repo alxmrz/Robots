@@ -3,24 +3,30 @@ import Point from "@app/core/Point";
 import PowerAllocator from "@app/energy/PowerAllocator";
 import HqBattery from "@app/energy/HqBattery";
 import PowerPlant from "@app/energy/PowerPlant";
-import type { PowerConsumer, PowerInfo, PowerLineZone } from "@app/energy/PowerInfo";
+import type {
+  PowerConsumer,
+  PowerInfo,
+  PowerLineZone,
+  PowerLinkInfo,
+  PowerLinkCell,
+} from "@app/energy/PowerInfo";
 import type Building from "@app/buildings/Building";
+import type PowerLink from "@app/energy/PowerLink";
 
 const ZERO = 0;
-const SIDE_DISTANCE = 1;
 const POWER_LINE_TYPE = "powerLine";
 const ACTIVE_STATE = "active";
 
-/** Узкий контракт мира для энергосети: здания поселения и топливо АЭС. */
+/** Узкий контракт мира для энергосети: здания поселения, топливо АЭС и связи опор. */
 export interface PowerWorld {
   getBuildings(): Building[];
   takeFuel(building: Building): boolean;
+  getPowerLinks(): PowerLink[];
 }
 
 interface GridNode {
   building: Building;
   cell: Point;
-  cells: Point[];
 }
 
 /**
@@ -48,6 +54,8 @@ export default class PowerNetwork {
 
   private zones: PowerLineZone[];
 
+  private links: PowerLink[];
+
   public constructor() {
     this.plants = new Map<Building, PowerPlant>();
     this.allocator = new PowerAllocator();
@@ -62,29 +70,32 @@ export default class PowerNetwork {
       batteryCapacity: this.battery.getCapacity(),
     };
     this.zones = [];
+    this.links = [];
   }
 
   public update(elapsedMs: number, world: PowerWorld): void {
     this.tick += 1;
 
     const buildings = world.getBuildings();
-    const grids = this.gridsOf(buildings);
+    const links = this.linksOf(world.getPowerLinks());
+    const grids = this.gridsOf(buildings, links);
     const lines = this.sourcedLines(grids);
     const output = this.updatePlants(buildings, world, elapsedMs);
     const consumers = this.consumersOf(buildings, this.reachOf(lines));
 
     this.balance(output, consumers, elapsedMs, this.hasHeadquarters(buildings));
     this.zones = lines.map((line) => this.zoneOf(line));
+    this.links = links;
   }
 
-  private gridsOf(buildings: Building[]): GridNode[][] {
+  private gridsOf(buildings: Building[], links: PowerLink[]): GridNode[][] {
     const nodes = buildings.filter((building) => this.isNode(building)).map((node) => this.nodeOf(node));
     const visited = new Set<Building>();
     const grids: GridNode[][] = [];
 
     nodes.forEach((node) => {
       if (!visited.has(node.building)) {
-        grids.push(this.componentOf(node, nodes, visited));
+        grids.push(this.componentOf(node, nodes, links, visited));
       }
     });
 
@@ -103,16 +114,20 @@ export default class PowerNetwork {
     return {
       building,
       cell: new Point(building.getX(), building.getY()),
-      cells: building.getCells(),
     };
   }
 
-  private componentOf(start: GridNode, nodes: GridNode[], visited: Set<Building>): GridNode[] {
+  private componentOf(
+    start: GridNode,
+    nodes: GridNode[],
+    links: PowerLink[],
+    visited: Set<Building>
+  ): GridNode[] {
     const queue = [start];
     const result: GridNode[] = [];
 
     for (let index = 0; index < queue.length; index += 1) {
-      this.consume(queue[index] as GridNode, nodes, visited, result, queue);
+      this.consume(queue[index] as GridNode, nodes, links, visited, result, queue);
     }
 
     return result;
@@ -121,6 +136,7 @@ export default class PowerNetwork {
   private consume(
     node: GridNode,
     nodes: GridNode[],
+    links: PowerLink[],
     visited: Set<Building>,
     result: GridNode[],
     queue: GridNode[]
@@ -128,29 +144,48 @@ export default class PowerNetwork {
     if (!visited.has(node.building)) {
       visited.add(node.building);
       result.push(node);
-      queue.push(...this.unvisitedNeighbors(node, nodes, visited));
+      queue.push(...this.unvisitedNeighbors(node, nodes, links, visited));
     }
   }
 
   private unvisitedNeighbors(
     node: GridNode,
     nodes: GridNode[],
+    links: PowerLink[],
     visited: Set<Building>
   ): GridNode[] {
+    const linked = this.linkedBuildings(node, links);
+
     return nodes.filter(
-      (candidate) => !visited.has(candidate.building) && this.touches(node, candidate)
+      (candidate) => !visited.has(candidate.building) && linked.has(candidate.building)
     );
   }
 
-  private touches(first: GridNode, second: GridNode): boolean {
-    return first.cells.some((cell) => second.cells.some((other) => this.areNeighbors(cell, other)));
+  private linkedBuildings(node: GridNode, links: PowerLink[]): Set<Building> {
+    return new Set(
+      links
+        .filter((link) => link.connects(node.building))
+        .map((link) => link.other(node.building))
+    );
   }
 
-  private areNeighbors(first: Point, second: Point): boolean {
-    return (
-      Math.abs(first.getX() - second.getX()) + Math.abs(first.getY() - second.getY()) ===
-      SIDE_DISTANCE
-    );
+  public getPowerLinks(): PowerLinkInfo[] {
+    return this.links.map((link) => this.linkInfoOf(link));
+  }
+
+  private linkInfoOf(link: PowerLink): PowerLinkInfo {
+    return {
+      first: this.cellInfoOf(link.getFirst()),
+      second: this.cellInfoOf(link.getSecond()),
+    };
+  }
+
+  private cellInfoOf(building: Building): PowerLinkCell {
+    return { x: building.getX(), y: building.getY() };
+  }
+
+  private linksOf(links: PowerLink[]): PowerLink[] {
+    return links.filter((link) => link.isValid());
   }
 
   private sourcedLines(grids: GridNode[][]): GridNode[] {

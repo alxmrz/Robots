@@ -8,6 +8,7 @@ import { makeBuilding } from "../../helpers/buildings";
 import type Building from "@app/buildings/Building";
 
 const registry = new BuildingRegistry();
+const RANGE = gameConfig.energy.powerLinkRangeTiles;
 const RADIUS = gameConfig.energy.powerLineRadius;
 
 function makePlanner(): {
@@ -26,78 +27,63 @@ function distance(first: Point, second: Point): number {
   return Math.hypot(first.getX() - second.getX(), first.getY() - second.getY());
 }
 
-test("цепочка ортогональна и связна", function () {
+function stepsOf(cells: Point[]): number[] {
+  return cells.map((cell, index) =>
+    index === 0 ? distance(new Point(10, 10), cell) : distance(cells[index - 1]!, cell)
+  );
+}
+
+test("трасса ставит опоры с шагом не больше десяти", function () {
   const { planner, map, queue } = makePlanner();
-  const target = makeBuilding("mine", 20, 20, "active");
+  const target = makeBuilding("mine", 60, 10, "active");
   map.addBuilding(target);
 
-  const cells = planner.plan(map, queue, new Point(10, 20), target, 20);
+  const cells = planner.plan(map, queue, new Point(10, 10), target, 12);
 
-  const steps = cells.slice(0, -1).map((cell, index) => {
-    const next = cells[index + 1]!;
-
-    return Math.abs(cell.getX() - next.getX()) + Math.abs(cell.getY() - next.getY());
-  });
-
-  expect(cells.length).toBeGreaterThan(0);
-  steps.forEach((step) => expect(step).toBe(1));
+  expect(cells.length).toBeGreaterThan(1);
+  stepsOf(cells).forEach((step) => expect(step).toBeLessThanOrEqual(RANGE));
 });
 
-test("линия ставится в пределах бюджета", function () {
+test("последняя опора покрывает цель", function () {
   const { planner, map, queue } = makePlanner();
-  const target = makeBuilding("mine", 40, 40, "active");
+  const target = makeBuilding("mine", 60, 10, "active");
   map.addBuilding(target);
 
-  const cells = planner.plan(map, queue, new Point(10, 40), target, 3);
-
-  expect(cells.length).toBeLessThanOrEqual(3);
-  expect(queue.size()).toBe(cells.length);
-});
-
-test("занятые клетки обходятся", function () {
-  const { planner, map, queue } = makePlanner();
-  const target = makeBuilding("mine", 15, 10, "active");
-  map.addBuilding(target);
-  const blocker = makeBuilding("warehouse", 11, 10, "active");
-  map.addBuilding(blocker);
-
-  const cells = planner.plan(map, queue, new Point(10, 10), target, 20);
-
-  cells.forEach((cell) => {
-    expect(map.getBuildingAt(cell.getX(), cell.getY())).not.toBe(blocker);
-  });
-  expect(cells.length).toBeGreaterThan(0);
-});
-
-test("цель достигнута в радиусе", function () {
-  const { planner, map } = makePlanner();
-  const target = makeBuilding("mine", 20, 20, "active");
-  map.addBuilding(target);
-
-  const cells = planner.findCells(map, new Point(10, 20), target, 20);
+  const cells = planner.plan(map, queue, new Point(10, 10), target, 12);
   const last = cells[cells.length - 1]!;
 
-  expect(distance(last, new Point(20, 20))).toBeLessThanOrEqual(RADIUS);
+  expect(distance(last, new Point(60, 10))).toBeLessThanOrEqual(RADIUS);
 });
 
-test("без свободного старта цепочки нет", function () {
+test("нет свободной клетки — трасса обрывается", function () {
   const { planner, map, queue } = makePlanner();
-  const target = makeBuilding("mine", 10, 20, "active");
+  const target = makeBuilding("mine", 40, 10, "active");
   map.addBuilding(target);
-  occupyNeighbors(map, new Point(10, 10));
+  blockSquare(map, new Point(20, 10), RANGE);
 
-  const cells = planner.plan(map, queue, new Point(10, 10), target, 20);
+  const cells = planner.plan(map, queue, new Point(10, 10), target, 12);
 
   expect(cells).toHaveLength(0);
   expect(queue.isEmpty()).toBe(true);
 });
 
-test("каждая клетка становится задачей стройки", function () {
+test("не больше опор за такт", function () {
   const { planner, map, queue } = makePlanner();
-  const target = makeBuilding("mine", 18, 10, "active");
+  const target = makeBuilding("mine", 60, 10, "active");
   map.addBuilding(target);
 
-  const cells = planner.plan(map, queue, new Point(10, 10), target, 20);
+  const cells = planner.plan(map, queue, new Point(10, 10), target, 2);
+
+  expect(cells.length).toBeLessThanOrEqual(2);
+  expect(queue.size()).toBe(cells.length);
+});
+
+test("каждая опора становится задачей стройки", function () {
+  const { planner, map, queue } = makePlanner();
+  const target = makeBuilding("mine", 60, 10, "active");
+  map.addBuilding(target);
+
+  const cells = planner.plan(map, queue, new Point(10, 10), target, 12);
 
   expect(queue.size()).toBe(cells.length);
   expect(
@@ -105,21 +91,31 @@ test("каждая клетка становится задачей стройк
   ).toHaveLength(cells.length);
 });
 
-function occupyNeighbors(map: WorldMap, cell: Point): void {
-  [
-    [-1, 0],
-    [1, 0],
-    [0, -1],
-    [0, 1],
-  ].forEach(([dx, dy]) => map.occupy(cell.getX() + dx!, cell.getY() + dy!));
-}
+test("чистая трасса идёт шагами до цели", function () {
+  const { planner } = makePlanner();
+  const target = makeBuilding("mine", 40, 10, "active");
 
-test("размер бюджета ноль — цепочки нет", function () {
-  const { planner, map } = makePlanner();
-  const target = makeBuilding("mine", 20, 20, "active");
+  const cells = planner.stepCells(new Point(10, 10), target, RANGE);
+  const last = cells[cells.length - 1]!;
+
+  expect(cells.length).toBeGreaterThan(0);
+  stepsOf(cells).forEach((step) => expect(step).toBeLessThanOrEqual(RANGE));
+  expect(distance(last, new Point(40, 10))).toBeLessThanOrEqual(RADIUS);
+});
+
+test("бюджет ноль — опор нет", function () {
+  const { planner, map, queue } = makePlanner();
+  const target = makeBuilding("mine", 40, 10, "active");
   map.addBuilding(target);
 
-  const cells = planner.findCells(map, new Point(10, 20), target, 0);
-
-  expect(cells).toHaveLength(0);
+  expect(planner.plan(map, queue, new Point(10, 10), target, 0)).toHaveLength(0);
+  expect(queue.isEmpty()).toBe(true);
 });
+
+function blockSquare(map: WorldMap, center: Point, radius: number): void {
+  for (let dy = -radius; dy <= radius; dy += 1) {
+    for (let dx = -radius; dx <= radius; dx += 1) {
+      map.occupy(center.getX() + dx, center.getY() + dy);
+    }
+  }
+}

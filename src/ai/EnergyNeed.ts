@@ -5,21 +5,20 @@ import type PlannerPlacement from "@app/ai/PlannerPlacement";
 import type Building from "@app/buildings/Building";
 import type Point from "@app/core/Point";
 import type { PowerLineZone } from "@app/energy/PowerInfo";
+import type { ResourceType } from "@app/economy/ResourceType";
 
 const POWER_PLANT_TYPE = "powerPlant";
-const POWER_LINE_TYPE = "powerLine";
 const ACTIVE_STATE = "active";
 const DESTROYED_STATE = "destroyed";
-const ENDED_STATES = ["planned", "under_construction"];
 
 /**
  * Энергия по нехватке питания.
  *
  * Пока есть активный потребитель без питания, планировщик сначала ставит АЭС,
  * если её нет; затем добирает АЭС, когда выработки не хватает на спрос; и только
- * после этого тянет ЛЭП от узла сети к первому непокрытому потребителю.
- * Незавершённая линия считается «линия уже планируется», чтобы не ставить
- * параллельную цепочку.
+ * после этого тянет линию опор от узла сети к первому непокрытому потребителю.
+ * Недостроенная линия не блокирует новые шаги: линия достраивается порциями на
+ * следующих тактах, пока не дотянется до потребителя.
  */
 export default class EnergyNeed implements PlannerNeed {
   private world: PlanningWorld;
@@ -62,10 +61,6 @@ export default class EnergyNeed implements PlannerNeed {
   }
 
   private planLine(target: Building): boolean {
-    if (this.hasUnfinishedLine()) {
-      return false;
-    }
-
     return this.world.planPowerLinesTo(target);
   }
 
@@ -80,9 +75,36 @@ export default class EnergyNeed implements PlannerNeed {
   }
 
   private uncoveredConsumers(): Building[] {
-    return this.world
+    const uncovered = this.world
       .getBuildings()
       .filter((building) => this.isUncovered(building));
+
+    return [...uncovered].sort((first, second) => this.compareConsumers(first, second));
+  }
+
+  /**
+   * Сначала — рудник дефицитного ресурса (например, камня), иначе линия к нему
+   * строится последней и тратит ресурс, который уже нечем восполнить. При равном
+   * приоритете порядок детерминированный: по `y`, затем по `x`.
+   */
+  private compareConsumers(first: Building, second: Building): number {
+    return this.priorityOf(first) - this.priorityOf(second) || this.compareAxis(first, second);
+  }
+
+  private priorityOf(building: Building): number {
+    const deposit = this.world.getMap().getDepositAt(building.getX(), building.getY());
+
+    return deposit && this.isScarce(deposit.getResourceType()) ? 0 : 1;
+  }
+
+  private isScarce(type: ResourceType): boolean {
+    return this.world.getStorageTotal(type) < gameConfig.planner.resourceThreshold;
+  }
+
+  private compareAxis(first: Building, second: Building): number {
+    const yDiff = first.getY() - second.getY();
+
+    return yDiff !== 0 ? yDiff : first.getX() - second.getX();
   }
 
   private isUncovered(building: Building): boolean {
@@ -132,16 +154,6 @@ export default class EnergyNeed implements PlannerNeed {
     return this.world
       .getBuildings()
       .some((building) => this.isPlant(building) && building.getState() === ACTIVE_STATE);
-  }
-
-  private hasUnfinishedLine(): boolean {
-    return this.world
-      .getBuildings()
-      .some((building) => this.isUnfinishedLine(building));
-  }
-
-  private isUnfinishedLine(building: Building): boolean {
-    return building.getType() === POWER_LINE_TYPE && ENDED_STATES.includes(building.getState());
   }
 
   private placePlant(): boolean {

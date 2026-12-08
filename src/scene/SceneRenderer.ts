@@ -7,6 +7,7 @@ import type Building from "@app/buildings/Building";
 import type Unit from "@app/units/Unit";
 import type GameWorld from "@app/core/GameWorld";
 import type { PathTrace } from "@app/core/GameWorld";
+import type { PowerLinkInfo } from "@app/energy/PowerInfo";
 
 const DIAMOND_VERTICES = 4;
 const TRIANGLE_VERTICES = 3;
@@ -59,6 +60,7 @@ export interface PowerZone {
 
 export interface PowerZoneSource {
   getLineZones(): PowerZone[];
+  getPowerLinks(): PowerLinkInfo[];
 }
 
 export interface GridLike {
@@ -515,15 +517,17 @@ export default class SceneRenderer {
   }
 
   /**
-   * Перерисовывает круги зоны действия активных ЛЭП. Слой зон полностью
-   * заменяется, поэтому разрушенная линия теряет подсветку на следующем тике.
+   * Перерисовывает круги зоны действия активных ЛЭП и линии связей. Слой
+   * заменяется целиком, поэтому разрушенная опора теряет подсветку и связи на
+   * следующем тике.
    */
   public refreshPowerZones(world: PowerZoneSource): void {
     this.clearPowerZones();
 
-    world
-      .getLineZones()
-      .forEach((zone) => this.zoneGraphics.push(this.drawPowerZone(zone)));
+    const zones = world.getLineZones().map((zone) => this.drawPowerZone(zone));
+    const links = world.getPowerLinks().map((link) => this.drawPowerLink(link));
+
+    this.zoneGraphics = [...zones, ...links];
   }
 
   private drawPowerZone(zone: PowerZone): GraphicsLike {
@@ -540,6 +544,23 @@ export default class SceneRenderer {
     this.circlePoints(center, radius).forEach((point) =>
       graphics.lineTo(point.getX(), point.getY())
     );
+    graphics.strokePath();
+
+    return graphics;
+  }
+
+  private drawPowerLink(link: PowerLinkInfo): GraphicsLike {
+    const graphics = this.scene.add.graphics();
+    const first = this.map.cellToPixels(link.first.x, link.first.y);
+    const second = this.map.cellToPixels(link.second.x, link.second.y);
+
+    graphics.lineStyle(
+      gameConfig.scene.debug.strokeWidth,
+      gameConfig.scene.debug.powerZoneColor
+    );
+    graphics.beginPath();
+    graphics.moveTo(first.getX(), first.getY());
+    graphics.lineTo(second.getX(), second.getY());
     graphics.strokePath();
 
     return graphics;

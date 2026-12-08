@@ -131,13 +131,22 @@ test("числа планировщика", function () {
   expect(gameConfig.planner.resourceThreshold).toBe(100);
   expect(gameConfig.planner.freeCapacityRatio).toBe(0.2);
   expect(gameConfig.planner.freeBuildersMinimum).toBe(2);
-  expect(gameConfig.planner.powerLineBudget).toBe(40);
+  expect(gameConfig.planner.powerPolesPerPlan).toBe(12);
+});
+
+test("смета опоры без провода", function () {
+  expect(gameConfig.buildings.costs.powerLine).toEqual({ stone: 5, steel: 1 });
 });
 
 test("радиус и скорости батареи", function () {
   expect(gameConfig.energy.powerLineRadius).toBe(5);
   expect(gameConfig.energy.hqBatteryChargeRate).toBe(100);
   expect(gameConfig.energy.hqBatteryDischargeRate).toBe(100);
+});
+
+test("числа связи и опоры", function () {
+  expect(gameConfig.energy.powerLinkRangeTiles).toBe(10);
+  expect(gameConfig.energy.powerLinkCost).toEqual({ wire: 1 });
 });
 
 test("стартовые провод и топливо", function () {

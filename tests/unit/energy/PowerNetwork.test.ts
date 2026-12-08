@@ -1,6 +1,7 @@
 import Point from "@app/core/Point";
 import Building from "@app/buildings/Building";
 import PowerNetwork from "@app/energy/PowerNetwork";
+import PowerLink from "@app/energy/PowerLink";
 import gameConfig from "@app/config/gameConfig";
 import { definition } from "../../helpers/buildings";
 import type { PowerWorld } from "@app/energy/PowerNetwork";
@@ -9,22 +10,28 @@ import type { BuildingType } from "@app/buildings/BuildingType";
 const SECOND_MS = 1000;
 
 /**
- * Мир-стаб энергосети: здания карты и запас топлива в массиве из одного числа.
+ * Мир-стаб энергосети: здания карты, связи и запас топлива в массиве из одного числа.
  */
 function makeWorld(fuel = 10): {
-  world: PowerWorld & { add: (building: Building) => Building };
+  world: PowerWorld & {
+    add: (building: Building) => Building;
+    link: (first: Building, second: Building) => void;
+  };
   buildings: Building[];
   fuel: number[];
 } {
   const buildings: Building[] = [];
+  const links: PowerLink[] = [];
   const fuelStash = [fuel];
 
   const world = {
     buildings,
     fuel: fuelStash,
     add: (building: Building) => add(buildings, building),
+    link: (first: Building, second: Building) => links.push(new PowerLink(first, second)),
     getBuildings: () => buildings.slice(),
     takeFuel: () => take(fuelStash),
+    getPowerLinks: () => links.slice(),
   };
 
   return { world, buildings, fuel: fuelStash };
@@ -72,28 +79,11 @@ test("снимок сети без зданий", function () {
   });
 });
 
-test("две линии по стороне связаны", function () {
-  const { world } = makeWorld();
-  place(world, "hq", 10, 10);
-  place(world, "powerPlant", 14, 10);
-  const first = place(world, "powerLine", 13, 10);
-  const second = place(world, "powerLine", 12, 10);
-  const mine = place(world, "mine", 12, 13);
-
-  const network = new PowerNetwork();
-  network.update(SECOND_MS, world);
-
-  expect(network.isPowered(mine)).toBe(true);
-  expect(network.getLineZones()).toHaveLength(2);
-  expect(network.isPowered(first)).toBe(false);
-  expect(network.isPowered(second)).toBe(false);
-});
-
-test("диагональ не связывает", function () {
+test("соседние опоры без связи не связаны", function () {
   const { world } = makeWorld();
   place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 12, 12);
-  const mine = place(world, "mine", 12, 15);
+  place(world, "powerLine", 11, 10);
+  const mine = place(world, "mine", 11, 13);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -102,25 +92,44 @@ test("диагональ не связывает", function () {
   expect(network.getLineZones()).toHaveLength(0);
 });
 
-test("строящаяся линия не связывает", function () {
+test("связь соединяет опоры в одну сеть", function () {
   const { world } = makeWorld();
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
-  place(world, "powerLine", 12, 10, "planned");
-  const mine = place(world, "mine", 12, 15);
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
+  const mine = place(world, "mine", 11, 13);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
 
-  expect(network.isPowered(mine)).toBe(false);
+  expect(network.isPowered(mine)).toBe(true);
+  expect(network.getLineZones()).toHaveLength(1);
 });
 
-test("разрушение линии рвёт сеть", function () {
+test("цепочка связей транзитивна", function () {
   const { world } = makeWorld();
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
-  const bridge = place(world, "powerLine", 12, 10);
-  const mine = place(world, "mine", 12, 15);
+  const plant = place(world, "powerPlant", 10, 10);
+  const first = place(world, "powerLine", 15, 10);
+  const second = place(world, "powerLine", 20, 10);
+  const mine = place(world, "mine", 22, 10);
+  world.link(plant, first);
+  world.link(first, second);
+
+  const network = new PowerNetwork();
+  network.update(SECOND_MS, world);
+
+  expect(network.isPowered(mine)).toBe(true);
+  expect(network.getLineZones()).toHaveLength(2);
+});
+
+test("разрушение опоры рвёт её связи", function () {
+  const { world } = makeWorld();
+  const plant = place(world, "powerPlant", 10, 10);
+  const bridge = place(world, "powerLine", 14, 10);
+  const far = place(world, "powerLine", 18, 10);
+  const mine = place(world, "mine", 20, 10);
+  world.link(plant, bridge);
+  world.link(bridge, far);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -130,13 +139,57 @@ test("разрушение линии рвёт сеть", function () {
   network.update(SECOND_MS, world);
 
   expect(network.isPowered(mine)).toBe(false);
+  expect(network.getLineZones()).toHaveLength(0);
+});
+
+test("снимок связей отдаётся копией", function () {
+  const { world } = makeWorld();
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 14, 10);
+  world.link(plant, line);
+
+  const network = new PowerNetwork();
+  network.update(SECOND_MS, world);
+
+  const links = network.getPowerLinks();
+  expect(links).toHaveLength(1);
+  expect(links[0]).toEqual({ first: { x: 10, y: 10 }, second: { x: 14, y: 10 } });
+  expect(links[0]).not.toBe(network.getPowerLinks()[0]);
+});
+
+test("связь с разрушенным концом не попадает в снимок", function () {
+  const { world } = makeWorld();
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 14, 10);
+  world.link(plant, line);
+  line.damage(line.getMaxHp());
+
+  const network = new PowerNetwork();
+  network.update(SECOND_MS, world);
+
+  expect(network.getPowerLinks()).toHaveLength(0);
+});
+
+test("строящаяся линия не связывает", function () {
+  const { world } = makeWorld();
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
+  place(world, "powerLine", 12, 10, "planned");
+  const mine = place(world, "mine", 12, 15);
+  world.link(plant, line);
+
+  const network = new PowerNetwork();
+  network.update(SECOND_MS, world);
+
+  expect(network.isPowered(mine)).toBe(false);
 });
 
 test("потребитель в радиусе получает питание", function () {
   const { world } = makeWorld();
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
   const mine = place(world, "mine", 16, 10);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -146,9 +199,10 @@ test("потребитель в радиусе получает питание",
 
 test("потребитель за радиусом", function () {
   const { world } = makeWorld();
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
   const mine = place(world, "mine", 17, 10);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -182,9 +236,10 @@ test("зона только у ЛЭП", function () {
 
 test("выработка и спрос сети", function () {
   const { world } = makeWorld();
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
   place(world, "mine", 12, 10);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -195,10 +250,11 @@ test("выработка и спрос сети", function () {
 
 test("ЛЭП и дорога не потребляют", function () {
   const { world } = makeWorld();
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
   place(world, "road", 12, 10);
   place(world, "road", 13, 10);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -208,9 +264,10 @@ test("ЛЭП и дорога не потребляют", function () {
 
 test("строка в состоянии стройки не в спросе", function () {
   const { world } = makeWorld();
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
   place(world, "mine", 12, 10, "under_construction");
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -221,8 +278,9 @@ test("строка в состоянии стройки не в спросе", f
 test("излишек заряжает батарею", function () {
   const { world } = makeWorld();
   place(world, "hq", 10, 10);
-  place(world, "powerPlant", 14, 10);
-  place(world, "powerLine", 13, 10);
+  const plant = place(world, "powerPlant", 14, 10);
+  const line = place(world, "powerLine", 13, 10);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.getBattery().discharge(500, 1000, SECOND_MS);
@@ -233,9 +291,10 @@ test("излишек заряжает батарею", function () {
 
 test("дефицит разряжает батарею", function () {
   const { world } = makeWorld(0);
-  place(world, "hq", 10, 10);
-  place(world, "powerLine", 13, 10);
+  const hq = place(world, "hq", 10, 10);
+  const line = place(world, "powerLine", 13, 10);
   place(world, "factory", 13, 12);
+  world.link(hq, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -247,9 +306,10 @@ test("дефицит разряжает батарею", function () {
 
 test("питание вернулось", function () {
   const { world, fuel } = makeWorld(0);
-  place(world, "hq", 10, 10);
-  place(world, "powerLine", 13, 10);
+  const hq = place(world, "hq", 10, 10);
+  const line = place(world, "powerLine", 13, 10);
   const factory = place(world, "factory", 13, 12);
+  world.link(hq, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -264,9 +324,10 @@ test("питание вернулось", function () {
 
 test("пустая батарея отключает потребителей", function () {
   const { world } = makeWorld(0);
-  place(world, "hq", 10, 10);
-  place(world, "powerLine", 13, 10);
+  const hq = place(world, "hq", 10, 10);
+  const line = place(world, "powerLine", 13, 10);
   const factory = place(world, "factory", 13, 12);
+  world.link(hq, line);
 
   const network = new PowerNetwork();
   network.getBattery().discharge(gameConfig.energy.hqBatteryCapacity, 10000, SECOND_MS);
@@ -291,8 +352,9 @@ test("штаб разрушен — батареи нет", function () {
 test("пауза не меняет заряд и топливо", function () {
   const { world, fuel } = makeWorld();
   place(world, "hq", 10, 10);
-  place(world, "powerPlant", 14, 10);
-  place(world, "powerLine", 13, 10);
+  const plant = place(world, "powerPlant", 14, 10);
+  const line = place(world, "powerLine", 13, 10);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.getBattery().discharge(500, 1000, SECOND_MS);
@@ -304,8 +366,9 @@ test("пауза не меняет заряд и топливо", function () {
 
 test("ускорение ускоряет расход", function () {
   const { world, fuel } = makeWorld(2);
-  place(world, "powerPlant", 14, 10);
-  place(world, "powerLine", 13, 10);
+  const plant = place(world, "powerPlant", 14, 10);
+  const line = place(world, "powerLine", 13, 10);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -319,8 +382,9 @@ test("ускорение ускоряет расход", function () {
 
 test("зоны отдаются копией", function () {
   const { world } = makeWorld();
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -345,8 +409,9 @@ test("снимок баланса отдаётся копией", function () {
 
 test("повторный тик не теряет топливо АЭС", function () {
   const { world, fuel } = makeWorld(10);
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -357,9 +422,10 @@ test("повторный тик не теряет топливо АЭС", functi
 
 test("потребитель на углу площадки в радиусе", function () {
   const { world } = makeWorld();
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
   const factory = place(world, "factory", 15, 12);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
@@ -369,9 +435,10 @@ test("потребитель на углу площадки в радиусе", 
 
 test("потребитель чуть за радиусом по диагонали", function () {
   const { world } = makeWorld();
-  place(world, "powerPlant", 10, 10);
-  place(world, "powerLine", 11, 10);
+  const plant = place(world, "powerPlant", 10, 10);
+  const line = place(world, "powerLine", 11, 10);
   const factory = place(world, "factory", 16, 14);
+  world.link(plant, line);
 
   const network = new PowerNetwork();
   network.update(SECOND_MS, world);
