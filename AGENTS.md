@@ -113,8 +113,7 @@
   `openspec/config.yaml` (`rules:`), их и правьте, если формат генерации нужно поменять.
 - Конфиги: `tsconfig.json`, `webpack.config.js`, `babel.config.js`, секция `jest` в
   `package.json`.
-- `tests/unit/tooling/` — контракт языка: `ProjectLanguage`, `LayerBoundaries`,
-  `TypeCheck`; фикстуры `tests/fixtures/` исключены из `tsconfig`.
+- `tests/unit/tooling/` — контракт языка: `ProjectLanguage`, `LayerBoundaries`.
 
 ## 5. Gotchas
 
@@ -189,8 +188,7 @@
   `planner.update` не вызывается, но рейсы и производство продолжаются; штаб не
   отстраивается.
 - ESLint 10 (flat config `eslint.config.mjs`) требует Node ≥ 22.13. `.vue` разбирает
-  `vue-eslint-parser` с `@typescript-eslint/parser` внутри; `tests/fixtures/` исключены
-  целиком, потому что `type-error.ts` там битый намеренно.
+  `vue-eslint-parser` с `@typescript-eslint/parser` внутри.
 - `@typescript-eslint/explicit-member-accessibility` — `error`: у каждого члена класса
   обязателен `public`/`private`/`protected`. `complexity` — `error`, max 2 (как в правиле
   проекта). `no-console`, `no-explicit-any`, `consistent-type-imports` — `error`;

@@ -19,7 +19,6 @@ interface PackageJson {
 interface TsConfig {
   compilerOptions: Record<string, unknown>;
   include: string[];
-  exclude: string[];
 }
 
 function listFiles(directory: string): string[] {
@@ -81,7 +80,6 @@ test("tsconfig включает строгий режим и пути @app", fun
   expect(config.include).toEqual(
     expect.arrayContaining(["src/**/*.ts", "src/**/*.vue", "tests/**/*.ts"])
   );
-  expect(config.exclude).toEqual(expect.arrayContaining(["tests/fixtures/**"]));
 });
 
 test("скрипты сборки и тестов запускают typecheck", function () {

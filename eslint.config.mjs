@@ -20,7 +20,7 @@ const SHARED_RULES = {
 
 export default tseslint.config(
   {
-    ignores: ["dist/**", "coverage/**", "node_modules/**", "tests/fixtures/**", "openspec/**"],
+    ignores: ["dist/**", "coverage/**", "node_modules/**", "openspec/**"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
