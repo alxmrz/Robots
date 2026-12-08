@@ -151,7 +151,13 @@
 - `Phaser.Game` создаётся только в `onMounted`, когда контейнер уже в DOM (`parent`
   принимает сам элемент, а не строку-id); `onBeforeUnmount` вызывает `game.destroy(true)`.
 - Точка ветвления в методе — максимум одна (правило проекта): в `Level` ветки кликов и
-  движения вынесены в `handlePointerDown`-хелперы, а не лежат в одном методе.
+  движения вынесены в `handlePointerDown`-хелперы, а не лежат в одном методе. То же
+  значение стоит в линтере (`COMPLEXITY_LIMIT = 2`); расхождение правило/линтер не
+  допускается.
+- Домен не отдаёт карту наружу: `PlanningWorld` даёт `depositUnder` и `isCellFree`,
+  `GodWorld` — `buildingAt`, `depositAt`, `inBounds`; `getMap()` в этих контрактах нет.
+  `GameWorld.getMap()` остаётся для сцены и тестов, но не для доменных соседей. Запрет
+  охраняет `tests/unit/tooling/LayerBoundaries.test.ts` («домен не запрашивает карту»).
 - Режим бога живёт в домене `src/god/`: инструменты применяются только внутри
   `GameWorld.update` (первым шагом), поэтому на паузе мишень видна, а удар, снос и новое
   месторождение не наступают. Не применяйте инструменты прямо из обработчика клика.
@@ -186,8 +192,9 @@
   `vue-eslint-parser` с `@typescript-eslint/parser` внутри; `tests/fixtures/` исключены
   целиком, потому что `type-error.ts` там битый намеренно.
 - `@typescript-eslint/explicit-member-accessibility` — `error`: у каждого члена класса
-  обязателен `public`/`private`/`protected`. `complexity` — `error`, max 3. `no-console`,
-  `no-explicit-any`, `consistent-type-imports` — `error`; `no-non-null-assertion` — `warn`.
+  обязателен `public`/`private`/`protected`. `complexity` — `error`, max 2 (как в правиле
+  проекта). `no-console`, `no-explicit-any`, `consistent-type-imports` — `error`;
+  `no-non-null-assertion` — `warn`.
 - `tests/unit/main.test.ts` использует `require()` внутри `jest.mock`, чтобы проверить
   точку входа: для этого файла `@typescript-eslint/no-require-imports` выключен.
 - Конфиги webpack/babel (`*.config.js`, CommonJS) проверяются отдельным блоком с

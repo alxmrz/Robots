@@ -294,8 +294,8 @@
 отладке.
 
 - `src/config/gameConfig.ts` — все константы MVP (мир, камера, экономика, здания,
-  планировщик, часы) и интерфейсы `GameConfig`, `ResourceVisual`, `WorldSize`,
-  `BuildingVisual`, `UnitVisual`.
+  планировщик, часы, бюджет кадра `performance.frameBudgetMs`) и интерфейсы
+  `GameConfig`, `ResourceVisual`, `WorldSize`, `BuildingVisual`, `UnitVisual`.
 - `src/core/` — `GameClock.ts` (пауза и скорость), `Random.ts` (seeded RNG),
   `Point.ts` (пара координат с `equals`), `GameWorld.ts` (стартовая расстановка,
   заявки на перевозку, выдача задач строителям, стройка/ремонт, добыча, производство,
@@ -306,7 +306,8 @@
   (подъезд от сети к новой площадке), `PowerLinePlanner.ts` (жадная цепочка опор ЛЭП с
   пролётами ≤ 10 клеток от узла к цели).
 - `src/ai/` — планировщик: `Planner.ts` (такт 2 с, одно решение за такт), `PlanningWorld.ts`
-  (узкий контракт мира), `PlannerNeed.ts` (контракт потребности), `PlannerPlacement.ts`
+  (узкий контракт мира: `depositUnder`, `isCellFree` и геттеры вместо карты),
+  `PlannerNeed.ts` (контракт потребности), `PlannerPlacement.ts`
   (детерминированный поиск площадки и подъезд), потребности `RestorationNeed`, `EnergyNeed`,
   `MiningNeed`, `RefiningNeed`, `StorageNeed`, `WorkforceNeed`.
 - `src/units/` — `Unit.ts`, `Builder.ts`, `Truck.ts` (рейс с резервированием груза).
@@ -326,7 +327,8 @@
   (раздача мощности по приоритету) и `PowerNetwork.ts` (топология по связям, покрытие
   радиусом, снимок связей, баланс, питание потребителей).
 - `src/god/` — режим бога: `GodTool.ts` (инструменты, результат сноса, сообщения панели,
-  снимок `GodInfo`), `GodWorld.ts` (узкий контракт мира), `MeteorStrike.ts` (полёт по
+  снимок `GodInfo`), `GodWorld.ts` (узкий контракт мира: `buildingAt`, `depositAt`,
+  `inBounds`, `isCellFree` вместо карты), `MeteorStrike.ts` (полёт по
   игровому времени), `MeteorDamage.ts` (формула урона по максимальной прочности) и
   `GodTools.ts` (метеорит, снос, добавление месторождения, очередь отложенных приказов).
 - `src/world/` — `Tile.ts` (клетка, занятость, проходимость, стоимость и множитель скорости),
@@ -342,7 +344,9 @@
 - `src/components/` — Vue-обёртка (`App.vue` → `layouts/MainLayout.vue` → `GameView.vue`) с
   карточкой объекта (месторождение, здание или юнит) и индикатором паузы/скорости.
 - Тесты — Jest (`tests/unit`, `tests/integration`), только `.test.ts`, покрытие 100 %
-  (порог в `package.json`); типы проверяет `npm run typecheck` (`vue-tsc`).
+  по всем метрикам (порог в `package.json`); типы проверяет `npm run typecheck`
+  (`vue-tsc`). Тест `tests/integration/RuntimePerformance.test.ts` держит порог
+  `performance.frameBudgetMs` на мире MVP-размера.
 
 ### Карта механизма
 
@@ -469,6 +473,12 @@ Phaser.Scene.update(delta)
 - Поражение не наступает — `GameWorld.detectDefeat` (`hasHeadquarters`),
   `GameWorld.cleanupDestroyed` (штаб ещё не убран).
 - Подсветка не совпадает с кликом — `Level.canApplyGodTool` и `GodTools.canStrike/canDemolish/canPlace`.
+- Домен снова лезет в карту — `tests/unit/tooling/LayerBoundaries.test.ts` («домен не
+  запрашивает карту»); планировщик и режим бога спрашивают `depositUnder`, `isCellFree`,
+  `buildingAt`, `depositAt`, `inBounds`.
+- Тик не укладывается в кадр — `tests/integration/RuntimePerformance.test.ts` (среднее и
+  p95 ≤ `performance.frameBudgetMs`); на медленной машине это сигнал о регрессе, а не
+  повод снижать порог.
 
 
 ## 16. Открытые вопросы
