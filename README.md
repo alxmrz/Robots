@@ -7,7 +7,6 @@ Also you can watch the demo here: http://i98535xh.bget.ru/robots/ (not always cu
 ## Stack
 
 - [Phaser 4](https://phaser.io/) (`phaser` `^4.2.1`) — игровой движок, сцена и аркадная физика.
-- `phaser4-rex-plugins` `^4.2.0` — плагин `MoveTo` для движения билдера по пути.
 - Vue 3 (`vue` `^3.5`) — обёртка интерфейса на Composition API; SFC собираются
   `vue-loader` 17 + `@vue/compiler-sfc`, стили инжектятся `style-loader`.
 - TypeScript 5.9 (`typescript` `~5.9.3`) — весь `src/` и `tests/` на `.ts`, Vue SFC

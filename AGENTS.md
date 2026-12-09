@@ -172,9 +172,8 @@
   запрещён (исключение — `as unknown as` в `tests/helpers/scene.ts`).
 - Покрытие считается по `src/**/*.ts`; `.vue` в отчёт не входят (их типы проверяет
   `vue-tsc`, поведение — тесты `useGame`/сцены).
-- Jest 27 не транспилирует `node_modules`, а `phaser4-rex-plugins` поставляется ESM —
-  без `transformIgnorePatterns: ["node_modules/(?!(phaser4-rex-plugins)/)"]` тесты падают на
-  `Cannot use import statement outside a module`.
+- Jest 27 не транспилирует `node_modules`; если тестам понадобится ESM-зависимость,
+  возвращайте `transformIgnorePatterns` точечно под неё, а не глобально.
 - `phaser` в Jest мэппится на `node_modules/phaser/dist/phaser.js` (UMD v4).
 - В Phaser 4 у `Grid` `outline` переименован в `stroke`, а `cellPadding` по умолчанию `0.5`:
   для сплошной сетки как в v3 нужны `setStrokeStyle(1, 0x000000)` и `setCellPadding(0)`.
