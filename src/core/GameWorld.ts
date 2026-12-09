@@ -23,7 +23,7 @@ import type ResourceStore from "@app/economy/ResourceStore";
 import { costTypes } from "@app/buildings/BuildingDefinition";
 import type { BuildingCost } from "@app/buildings/BuildingDefinition";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
-import type { ResourceType } from "@app/economy/ResourceType";
+import { RESOURCE_TYPES, type ResourceType } from "@app/economy/ResourceType";
 import type Unit from "@app/units/Unit";
 import Builder from "@app/units/Builder";
 import Truck from "@app/units/Truck";
@@ -887,6 +887,20 @@ export default class GameWorld
 
   public getStorageCapacity(): number {
     return this.store.getStores().reduce((total, store) => total + store.getCapacity(), 0);
+  }
+
+  public getSettlementResources(): ResourceStoreSnapshot {
+    const snapshot: ResourceStoreSnapshot = {};
+
+    RESOURCE_TYPES.forEach((type) => {
+      snapshot[type] = this.getStorageTotal(type);
+    });
+
+    return snapshot;
+  }
+
+  public getPopulation(): number {
+    return this.getUnits().length;
   }
 
   public canAfford(cost: BuildingCost): boolean {

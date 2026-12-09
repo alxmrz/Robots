@@ -35,6 +35,29 @@
         </label>
       </div>
       <h3 class="debug-title">
+        Поселение:
+      </h3>
+      <ul
+        id="settlementList"
+        class="debug-list"
+      >
+        <li
+          v-for="row in settlementRows"
+          :key="row.type"
+        >
+          <span>{{ row.label }}:</span>
+          <span class="debug-number">{{ row.amount }}</span>
+        </li>
+        <li>
+          <span>Население:</span>
+          <span class="debug-number">{{ settlement.population }}</span>
+        </li>
+        <li>
+          <span>Время:</span>
+          <span class="debug-number">{{ settlementTime }}</span>
+        </li>
+      </ul>
+      <h3 class="debug-title">
         Информация по объекту:
       </h3>
       <p
@@ -206,7 +229,7 @@ import { computed, ref } from 'vue';
 import useGame from './composables/useGame';
 import { RESOURCE_TYPES, type ResourceType } from '@app/economy/ResourceType';
 import gameConfig from '@app/config/gameConfig';
-import type { ResourceStoreInfo } from '@app/economy/ResourceStore';
+import type { ResourceStoreInfo, ResourceStoreSnapshot } from '@app/economy/ResourceStore';
 import type { SelectedInfo } from '@app/scene/Level';
 import type { UnitType } from '@app/units/Unit';
 import type { GodTool, GodMessage } from '@app/god/GodTool';
@@ -287,6 +310,7 @@ const {
   selectionInfo,
   storeInfo,
   simulation,
+  settlement,
   power,
   godInfo,
   debug,
@@ -362,6 +386,20 @@ const simulationText = computed(() => {
   if (simulation.value.paused) return 'Пауза';
   return `Скорость ×${simulation.value.speed}`;
 });
+
+const settlementRows = computed(() => settlementRowsOf(settlement.value.resources));
+
+function settlementRowsOf(resources: ResourceStoreSnapshot) {
+  return RESOURCE_TYPES.map((type) => ({
+    type,
+    label: resourceLabelOf(type),
+    amount: resources[type] ?? 0,
+  }));
+}
+
+const settlementTime = computed(() =>
+  settlement.value.paused ? 'Пауза' : `Скорость ×${settlement.value.speed}`
+);
 
 const debugText = computed(() => (debug.value.enabled ? 'Скрыть слой' : 'Показать слой'));
 

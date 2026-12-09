@@ -1112,6 +1112,26 @@ test("склад и платежеспособность через мир", fun
   expect(world.getPlacement()).toBeDefined();
 });
 
+test("суммарные ресурсы по двум складам", function () {
+  const world = makeWorld();
+  const definition = world.getRegistry().get("warehouse");
+  const spot = findFreeSpot(world, definition.getWidth(), definition.getHeight());
+  const second = world.addActiveBuilding("warehouse", spot);
+  const secondStore = world.getStore().getStore(second)!;
+  secondStore.add("stone", 100);
+
+  expect(world.getSettlementResources().stone).toBe(
+    gameConfig.resources.starting.stone + 100
+  );
+});
+
+test("население — число юнитов", function () {
+  const world = makeWorld();
+  const expected = gameConfig.units.starting.builder + gameConfig.units.starting.truck;
+
+  expect(world.getPopulation()).toBe(expected);
+});
+
 test("очистка разрушенного", function () {
   const world = makeWorld();
   const warehouse = findBuilding(world, "warehouse");

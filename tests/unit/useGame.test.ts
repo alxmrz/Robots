@@ -3,6 +3,7 @@ const mockOnBeforeUnmount = jest.fn();
 const mockDestroy = jest.fn();
 const mockSetSelectionChangeHandler = jest.fn();
 const mockSetSimulationChangeHandler = jest.fn();
+const mockSetSettlementChangeHandler = jest.fn();
 const mockSetStoreChangeHandler = jest.fn();
 const mockSetPowerChangeHandler = jest.fn();
 const mockSetGodChangeHandler = jest.fn();
@@ -43,6 +44,7 @@ jest.mock('@app/scene/Level', () => ({
     default: jest.fn().mockImplementation(function (this: {
         setSelectionChangeHandler: jest.Mock;
         setSimulationChangeHandler: jest.Mock;
+        setSettlementChangeHandler: jest.Mock;
         setStoreChangeHandler: jest.Mock;
         setPowerChangeHandler: jest.Mock;
         setGodChangeHandler: jest.Mock;
@@ -53,6 +55,7 @@ jest.mock('@app/scene/Level', () => ({
     }) {
         this.setSelectionChangeHandler = mockSetSelectionChangeHandler;
         this.setSimulationChangeHandler = mockSetSimulationChangeHandler;
+        this.setSettlementChangeHandler = mockSetSettlementChangeHandler;
         this.setStoreChangeHandler = mockSetStoreChangeHandler;
         this.setPowerChangeHandler = mockSetPowerChangeHandler;
         this.setGodChangeHandler = mockSetGodChangeHandler;
@@ -67,7 +70,7 @@ import { ref } from 'vue';
 import type { Ref } from 'vue';
 import useGame from '@app/components/composables/useGame';
 import Phaser from 'phaser';
-import type { GodPanelInfo, SelectedInfo, SimulationInfo } from '@app/scene/Level';
+import type { GodPanelInfo, SelectedInfo, SettlementInfo, SimulationInfo } from '@app/scene/Level';
 import type { ResourceStoreInfo } from '@app/economy/ResourceStore';
 
 interface GameInstance {
@@ -99,6 +102,7 @@ beforeEach(function () {
     mockDestroy.mockClear();
     mockSetSelectionChangeHandler.mockClear();
     mockSetSimulationChangeHandler.mockClear();
+    mockSetSettlementChangeHandler.mockClear();
     mockSetStoreChangeHandler.mockClear();
     mockSetPowerChangeHandler.mockClear();
     mockSetGodChangeHandler.mockClear();
@@ -129,6 +133,7 @@ test("mounted creates a Phaser game and wires both handlers", function () {
     });
     expect(mockSetSelectionChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetSimulationChangeHandler).toHaveBeenCalledWith(expect.any(Function));
+    expect(mockSetSettlementChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetStoreChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetPowerChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetGodChangeHandler).toHaveBeenCalledWith(expect.any(Function));
@@ -260,6 +265,41 @@ test("simulation updates are exposed through a reactive ref", function () {
     expect(game.simulation.value).toStrictEqual({ paused: true, speed: 2 });
 });
 
+test("панель получает суммарные ресурсы и население", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetSettlementChangeHandler.mock.calls[0]![0] as (info: SettlementInfo) => void;
+
+    handler({ resources: { stone: 450, steel: 250 }, population: 6, paused: false, speed: 1 });
+
+    expect(game.settlement.value).toStrictEqual({
+        resources: { stone: 450, steel: 250 },
+        population: 6,
+        paused: false,
+        speed: 1,
+    });
+});
+
+test("на паузе и при смене скорости снимок обновляется", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetSettlementChangeHandler.mock.calls[0]![0] as (info: SettlementInfo) => void;
+
+    handler({ resources: {}, population: 6, paused: true, speed: 1 });
+    expect(game.settlement.value.paused).toBe(true);
+
+    handler({ resources: {}, population: 6, paused: false, speed: 2 });
+    expect(game.settlement.value.paused).toBe(false);
+    expect(game.settlement.value.speed).toBe(2);
+});
+
+test("поселение начинается с нулевых остатков", function () {
+    const game = useGame(container());
+
+    expect(game.settlement.value.population).toBe(0);
+    expect(game.settlement.value.resources.stone).toBe(0);
+});
+
 test("mouse movement rounds the pointer coordinates", function () {
     const game = useGame(container());
     mountedCallback()();
@@ -318,6 +358,7 @@ test("unmounting destroys the game and detaches the handlers", function () {
 
     expect(mockSetSelectionChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetSimulationChangeHandler).toHaveBeenLastCalledWith(null);
+    expect(mockSetSettlementChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetStoreChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetPowerChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetGodChangeHandler).toHaveBeenLastCalledWith(null);
@@ -333,6 +374,7 @@ test("unmounting before mount is a no-op", function () {
     expect(mockDestroy).not.toHaveBeenCalled();
     expect(mockSetSelectionChangeHandler).not.toHaveBeenCalled();
     expect(mockSetSimulationChangeHandler).not.toHaveBeenCalled();
+    expect(mockSetSettlementChangeHandler).not.toHaveBeenCalled();
     expect(mockSetStoreChangeHandler).not.toHaveBeenCalled();
     expect(mockSetPowerChangeHandler).not.toHaveBeenCalled();
     expect(mockSetGodChangeHandler).not.toHaveBeenCalled();

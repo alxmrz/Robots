@@ -16,11 +16,13 @@ import type { BuildingInfo } from "@app/buildings/Building";
 import type Unit from "@app/units/Unit";
 import type { UnitInfo } from "@app/units/Unit";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
+import { emptyStoreSnapshot } from "@app/economy/ResourceStore";
+import type { ResourceStoreSnapshot } from "@app/economy/ResourceStore";
+import type { ResourceType } from "@app/economy/ResourceType";
 import type { ProductionInfo } from "@app/production/ProductionOrder";
 import type { PowerInfo } from "@app/energy/PowerInfo";
 import type { GodTool, GodMessage } from "@app/god/GodTool";
 import type GodTools from "@app/god/GodTools";
-import type { ResourceType } from "@app/economy/ResourceType";
 
 const PAUSE_KEY = " ";
 const SPEED_KEYS = gameConfig.clock.speeds.filter((speed) => speed > 0).map(String);
@@ -28,6 +30,14 @@ const MS_PER_SECOND = 1000;
 const ZERO_VELOCITY = { x: 0, y: 0 };
 
 export interface SimulationInfo {
+  paused: boolean;
+  speed: number;
+}
+
+/** Снимок поселения для панели: суммарные запасы, население и время. */
+export interface SettlementInfo {
+  resources: ResourceStoreSnapshot;
+  population: number;
   paused: boolean;
   speed: number;
 }
@@ -52,6 +62,7 @@ export type SelectedInfo =
 export type SelectionChangeHandler = (info: SelectedInfo | null) => void;
 export type StoreChangeHandler = (info: ResourceStoreInfo | null) => void;
 export type SimulationChangeHandler = (info: SimulationInfo) => void;
+export type SettlementChangeHandler = (info: SettlementInfo) => void;
 export type PowerChangeHandler = (info: PowerInfo) => void;
 export type GodChangeHandler = (info: GodPanelInfo) => void;
 export type DebugChangeHandler = (info: DebugInfo) => void;
@@ -105,6 +116,8 @@ export default class Level extends Phaser.Scene {
 
   private simulationChangeHandler: SimulationChangeHandler | null;
 
+  private settlementChangeHandler: SettlementChangeHandler | null;
+
   private powerChangeHandler: PowerChangeHandler | null;
 
   private godChangeHandler: GodChangeHandler | null;
@@ -127,6 +140,7 @@ export default class Level extends Phaser.Scene {
     this.selectionChangeHandler = null;
     this.storeChangeHandler = null;
     this.simulationChangeHandler = null;
+    this.settlementChangeHandler = null;
     this.powerChangeHandler = null;
     this.godChangeHandler = null;
     this.debugChangeHandler = null;
@@ -140,6 +154,7 @@ export default class Level extends Phaser.Scene {
     this.bindInput();
     this.notifyStore();
     this.notifyPower();
+    this.notifySettlement();
   }
 
   private createWorld(): void {
@@ -225,6 +240,7 @@ export default class Level extends Phaser.Scene {
     this.notifyPower();
     this.notifySelection();
     this.notifyGod();
+    this.notifySettlement();
   }
 
   private panCamera(delta: number): void {
@@ -590,6 +606,35 @@ export default class Level extends Phaser.Scene {
     this.simulationChangeHandler(this.getSimulationInfo());
   }
 
+  public setSettlementChangeHandler(handler: SettlementChangeHandler | null): void {
+    this.settlementChangeHandler = handler;
+  }
+
+  public getSettlementInfo(): SettlementInfo {
+    return {
+      resources: this.settlementResources(),
+      population: this.settlementPopulation(),
+      paused: this.clock.isPaused(),
+      speed: this.clock.getSpeed(),
+    };
+  }
+
+  private settlementResources(): ResourceStoreSnapshot {
+    return this.world ? this.world.getSettlementResources() : emptyStoreSnapshot();
+  }
+
+  private settlementPopulation(): number {
+    return this.world ? this.world.getPopulation() : 0;
+  }
+
+  public notifySettlement(): void {
+    if (!this.settlementChangeHandler) {
+      return;
+    }
+
+    this.settlementChangeHandler(this.getSettlementInfo());
+  }
+
   public setDebugChangeHandler(handler: DebugChangeHandler | null): void {
     this.debugChangeHandler = handler;
   }
@@ -643,12 +688,12 @@ export default class Level extends Phaser.Scene {
   private togglePause(): void {
     if (this.clock.isPaused()) {
       this.clock.resume();
-      this.notifySimulation();
+      this.notifyTimeChange();
       return;
     }
 
     this.clock.pause();
-    this.notifySimulation();
+    this.notifyTimeChange();
   }
 
   public setSpeed(speed: number): void {
@@ -657,7 +702,12 @@ export default class Level extends Phaser.Scene {
     }
 
     this.clock.setSpeed(speed);
+    this.notifyTimeChange();
+  }
+
+  private notifyTimeChange(): void {
     this.notifySimulation();
+    this.notifySettlement();
   }
 
   public handleWheel(pointer: unknown, objects: unknown[], deltaX: number, deltaY: number): void {
@@ -683,6 +733,7 @@ export default class Level extends Phaser.Scene {
     this.selectionChangeHandler = null;
     this.storeChangeHandler = null;
     this.simulationChangeHandler = null;
+    this.settlementChangeHandler = null;
     this.powerChangeHandler = null;
     this.godChangeHandler = null;
     this.debugChangeHandler = null;

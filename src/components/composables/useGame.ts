@@ -3,8 +3,9 @@ import type { MaybeRef, Ref } from "vue";
 import Phaser from "phaser";
 import Level from "@app/scene/Level";
 import gameConfig from "@app/config/gameConfig";
-import type { DebugInfo, GodPanelInfo, SelectedInfo, SimulationInfo } from "@app/scene/Level";
+import type { DebugInfo, GodPanelInfo, SelectedInfo, SettlementInfo, SimulationInfo } from "@app/scene/Level";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
+import { emptyStoreSnapshot } from "@app/economy/ResourceStore";
 import type { PowerInfo } from "@app/energy/PowerInfo";
 import type { GodTool } from "@app/god/GodTool";
 import type { ResourceType } from "@app/economy/ResourceType";
@@ -13,6 +14,7 @@ export interface UseGameReturn {
   selectionInfo: Ref<SelectedInfo | null>;
   storeInfo: Ref<ResourceStoreInfo | null>;
   simulation: Ref<SimulationInfo>;
+  settlement: Ref<SettlementInfo>;
   power: Ref<PowerInfo | null>;
   godInfo: Ref<GodPanelInfo>;
   debug: Ref<DebugInfo>;
@@ -39,6 +41,12 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     speed: gameConfig.clock.defaultSpeed,
   });
   const power = ref<PowerInfo | null>(null);
+  const settlement = ref<SettlementInfo>({
+    resources: emptyStoreSnapshot(),
+    population: 0,
+    paused: false,
+    speed: gameConfig.clock.defaultSpeed,
+  });
   const godInfo = ref<GodPanelInfo>({ tool: null, meteorTargets: [], message: null, defeated: false });
   const debug = ref<DebugInfo>({ enabled: gameConfig.scene.debug.layerDefault });
   const mouseX = ref(0);
@@ -59,6 +67,10 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     simulation.value = info;
   }
 
+  function handleSettlementChange(info: SettlementInfo): void {
+    settlement.value = info;
+  }
+
   function handlePowerChange(info: PowerInfo): void {
     power.value = info;
   }
@@ -76,6 +88,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     level.setSelectionChangeHandler(handleSelectionChange);
     level.setStoreChangeHandler(handleStoreChange);
     level.setSimulationChangeHandler(handleSimulationChange);
+    level.setSettlementChangeHandler(handleSettlementChange);
     level.setPowerChangeHandler(handlePowerChange);
     level.setGodChangeHandler(handleGodChange);
     level.setDebugChangeHandler(handleDebugChange);
@@ -97,6 +110,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     scene.setSelectionChangeHandler(null);
     scene.setStoreChangeHandler(null);
     scene.setSimulationChangeHandler(null);
+    scene.setSettlementChangeHandler(null);
     scene.setPowerChangeHandler(null);
     scene.setGodChangeHandler(null);
     scene.setDebugChangeHandler(null);
@@ -163,6 +177,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     selectionInfo,
     storeInfo,
     simulation,
+    settlement,
     power,
     godInfo,
     debug,

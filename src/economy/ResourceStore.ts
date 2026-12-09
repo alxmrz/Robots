@@ -3,6 +3,17 @@ import { RESOURCE_TYPES, type ResourceType } from "@app/economy/ResourceType";
 
 export type ResourceStoreSnapshot = Partial<Record<ResourceType, number>>;
 
+/** Нулевой снимок по каждому виду ресурса: стартовое значение панели. */
+export function emptyStoreSnapshot(): ResourceStoreSnapshot {
+  const snapshot: ResourceStoreSnapshot = {};
+
+  RESOURCE_TYPES.forEach((type) => {
+    snapshot[type] = 0;
+  });
+
+  return snapshot;
+}
+
 export interface ResourceStoreInfo {
   amounts: ResourceStoreSnapshot;
   used: number;

@@ -399,6 +399,64 @@ test("снимок склада без подписчика не падает", 
   expect(() => level.notifyStore()).not.toThrow();
 });
 
+test("снимок поселения отдаёт ресурсы и население", function () {
+  const level = createLevel();
+  level.create();
+
+  const info = level.getSettlementInfo();
+
+  expect(info.resources.stone).toBe(gameConfig.resources.starting.stone);
+  expect(info.population).toBe(
+    gameConfig.units.starting.builder + gameConfig.units.starting.truck
+  );
+  expect(info.paused).toBe(false);
+  expect(info.speed).toBe(gameConfig.clock.defaultSpeed);
+});
+
+test("снимок поселения без мира даёт нулевые остатки", function () {
+  const level = createLevel();
+
+  const info = level.getSettlementInfo();
+
+  expect(info.resources.stone).toBe(0);
+  expect(info.population).toBe(0);
+});
+
+test("тик отгружает снимок поселения", function () {
+  const level = createLevel();
+  level.create();
+  const handler = jest.fn();
+  level.setSettlementChangeHandler(handler);
+
+  level.advanceWorld(1000);
+
+  expect(handler).toHaveBeenCalledTimes(1);
+});
+
+test("пауза и скорость обновляют снимок поселения", function () {
+  const level = createLevel();
+  level.create();
+  const handler = jest.fn();
+  level.setSettlementChangeHandler(handler);
+
+  level.handleKeyDown(keyEvent(" "));
+  expect(handler).toHaveBeenLastCalledWith(
+    expect.objectContaining({ paused: true, speed: gameConfig.clock.defaultSpeed })
+  );
+
+  level.handleKeyDown(keyEvent(" "));
+  level.handleKeyDown(keyEvent("2"));
+
+  expect(handler).toHaveBeenLastCalledWith(expect.objectContaining({ paused: false, speed: 2 }));
+});
+
+test("снимок поселения без подписчика не падает", function () {
+  const level = createLevel();
+  level.create();
+
+  expect(() => level.notifySettlement()).not.toThrow();
+});
+
 test("advanceWorld без мира не падает", function () {
   const level = createLevel();
 
