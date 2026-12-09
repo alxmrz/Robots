@@ -2,8 +2,6 @@
   "name": "Robots",
   "license": "MIT",
   "dependencies": {
-    "babel-plugin-syntax-dynamic-import": "^6.18.0",
-    "babel-preset-env": "^1.7.0",
     "http-server": "^14.1.0",
     "phaser": "^4.2.1",
     "vue": "^3.5.46"
@@ -72,5 +70,8 @@
       "^phaser$": "<rootDir>/node_modules/phaser/dist/phaser.js",
       "^@app(.*)$": "<rootDir>/src$1"
     }
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.0"
   }
 }
