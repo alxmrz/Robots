@@ -40,6 +40,7 @@ function makeRenderer(deposits: Deposit[] = []): RendererSetup {
     setOrigin: jest.fn().mockReturnThis(),
     setStrokeStyle: jest.fn().mockReturnThis(),
     setCellPadding: jest.fn().mockReturnThis(),
+    destroy: jest.fn(),
   });
   scene.add.circle = jest.fn().mockImplementation(() => shapeMock());
   scene.add.rectangle = jest.fn().mockImplementation(() => shapeMock());
@@ -173,7 +174,7 @@ function makeTruckUnit(state: string, x?: number, y?: number): Unit {
   } as unknown as Unit;
 }
 
-test("render рисует сетку и все месторождения без подписей", function () {
+test("render рисует сетку и подписи месторождений", function () {
   const { scene } = makeRenderer([makeDeposit("stone"), makeDeposit("iron_ore")]);
 
   expect(scene.add.grid).toHaveBeenCalledTimes(1);
@@ -182,7 +183,7 @@ test("render рисует сетку и все месторождения без
   expect(scene.add.grid.mock.calls[0][2]).toBe(gameConfig.world.widthPx);
   expect(scene.add.grid.mock.calls[0][3]).toBe(gameConfig.world.heightPx);
   expect(scene.add.grid.mock.calls[0][4]).toBe(gameConfig.world.tileSizePx);
-  expect(scene.add.text).not.toHaveBeenCalled();
+  expect(scene.add.text).toHaveBeenCalledTimes(2);
 });
 
 test("render с миром рисует здания и юнитов", function () {
@@ -661,10 +662,10 @@ test("getSelectedUnit до выбора возвращает null", function () 
   expect(renderer.getSelectedUnit()).toBeNull();
 });
 
-test("render без мира рисует только сетку и месторождения", function () {
+test("render без мира рисует только сетку, месторождения и их подписи", function () {
   const { scene } = makeRenderer([makeDeposit("stone")]);
 
-  expect(scene.add.text).not.toHaveBeenCalled();
+  expect(scene.add.text).toHaveBeenCalledTimes(1);
   expect(scene.add.circle).toHaveBeenCalledTimes(1);
   expect(scene.add.rectangle).not.toHaveBeenCalled();
 });
@@ -1071,6 +1072,55 @@ test("снятие подсветки без неё безопасно", functio
   expect(() => renderer.hideGodHighlight()).not.toThrow();
 });
 
+test("подсветка метеорита — круг радиуса 5", function () {
+  const { scene, renderer } = makePathScene();
+
+  renderer.showGodHighlight(new Point(3, 4), true, true);
+
+  const graphics = scene.add.graphics.mock.results[0]!.value as {
+    lineTo: jest.Mock;
+  };
+  expect(graphics.lineTo.mock.calls.length).toBeGreaterThan(10);
+  const outside = graphics.lineTo.mock.calls.some(
+    ([x, y]) => Math.abs((x as number) - (3 * 50 + 25)) > 25 || Math.abs((y as number) - (4 * 50 + 25)) > 25
+  );
+  expect(outside).toBe(true);
+});
+
+test("подсветка инструмента без метеорита остаётся клеткой", function () {
+  const { scene, renderer } = makePathScene();
+
+  renderer.showGodHighlight(new Point(3, 4), true);
+
+  const graphics = scene.add.graphics.mock.results[0]!.value as { lineTo: jest.Mock };
+  expect(graphics.lineTo).toHaveBeenCalledTimes(4);
+  expect(graphics.lineTo).toHaveBeenLastCalledWith(3 * 50, 4 * 50);
+});
+
+test("цвет допустимости и запрета у подсветки метеорита", function () {
+  const { scene, renderer } = makePathScene();
+
+  renderer.showGodHighlight(new Point(3, 4), false, true);
+
+  const graphics = scene.add.graphics.mock.results[0]!.value as { lineStyle: jest.Mock };
+  expect(graphics.lineStyle).toHaveBeenCalledWith(
+    gameConfig.scene.god.targetStrokeWidth,
+    gameConfig.scene.god.forbiddenCellColor
+  );
+});
+
+test("подсветка метеорита использует радиус из конфига", function () {
+  const { scene, renderer } = makePathScene();
+  const center = { x: 3 * 50 + 25, y: 4 * 50 + 25 };
+  const radius = gameConfig.god.meteorRadiusTiles * gameConfig.world.tileSizePx;
+
+  renderer.showGodHighlight(new Point(3, 4), true, true);
+
+  const graphics = scene.add.graphics.mock.results[0]!.value as { lineTo: jest.Mock };
+  const firstPoint = graphics.lineTo.mock.calls[0]! as [number, number];
+  expect(Math.hypot(firstPoint[0] - center.x, firstPoint[1] - center.y)).toBeCloseTo(radius);
+});
+
 function makeDepositWorld(deposits: Deposit[]): GameWorld {
   return {
     getDeposits: () => deposits,
@@ -1109,3 +1159,116 @@ test("подпись ещё не нарисованного юнита — undef
 
   expect(renderer.getUnitLabel(unit)).toBeUndefined();
 });
+
+function depositLabelText(scene: SceneHarness, index = 0): string {
+  return (scene.add.text.mock.results[index]!.value as TextStub).text;
+}
+
+test("месторождение подписано типом и остатком", function () {
+  const { scene } = makeRenderer([makeDeposit("iron_ore", 420)]);
+
+  expect(depositLabelText(scene)).toBe("iron_ore: 420");
+});
+
+test("подпись обновляется вместе с остатком месторождения", function () {
+  const deposit = makeDeposit("stone", 600);
+  const { scene, renderer } = makeRenderer([deposit]);
+
+  deposit.take(150);
+  renderer.refresh(makeDepositWorld([deposit]));
+
+  expect(depositLabelText(scene)).toBe("stone: 450");
+});
+
+test("исчерпанное месторождение показывает ноль", function () {
+  const deposit = makeDeposit("copper_ore", 100);
+  const { scene, renderer } = makeRenderer([deposit]);
+
+  deposit.take(100);
+  renderer.refresh(makeDepositWorld([deposit]));
+
+  expect(depositLabelText(scene)).toBe("copper_ore: 0");
+});
+
+test("одинаковый остаток не дёргает подпись", function () {
+  const deposit = makeDeposit("stone", 600);
+  const { scene, renderer } = makeRenderer([deposit]);
+  const label = scene.add.text.mock.results[0]!.value as TextStub;
+
+  renderer.refresh(makeDepositWorld([deposit]));
+
+  expect(label.setText).not.toHaveBeenCalled();
+});
+
+function makeDebugWorld(): GameWorld {
+  return {
+    getDeposits: () => [],
+    getBuildings: () => [],
+    getUnits: () => [],
+    getLastPath: () => ({ cells: [new Point(0, 0), new Point(1, 0)], roadFlags: [false, false] }),
+    getLineZones: () => [{ cell: new Point(3, 4), radius: 5 }],
+    getPowerLinks: () => [{ first: { x: 3, y: 4 }, second: { x: 9, y: 4 } }],
+    getGodInfo: () => ({ meteorTargets: [] }),
+  } as unknown as GameWorld;
+}
+
+test("по умолчанию слой включён", function () {
+  const { renderer } = makeRenderer();
+
+  expect(renderer.isDebugEnabled()).toBe(true);
+});
+
+test("слой выключен — сетка, путь и зоны не рисуются", function () {
+  const { scene, renderer } = makePathScene();
+  renderer.setDebugEnabled(false);
+  scene.add.graphics.mockClear();
+
+  renderer.refresh(makeDebugWorld());
+
+  expect(scene.add.graphics).not.toHaveBeenCalled();
+  expect(renderer.pathGraphics).toBeNull();
+});
+
+test("слой включён — сетка, путь и зоны рисуются", function () {
+  const { scene, renderer } = makePathScene();
+
+  renderer.setDebugEnabled(true);
+  renderer.refresh(makeDebugWorld());
+
+  expect(scene.add.graphics).toHaveBeenCalled();
+});
+
+test("выключение слоя убирает сетку и возврат рисует её заново", function () {
+  const { scene, renderer } = makeRenderer();
+  const grid = scene.add.grid.mock.results[0]!.value as { destroy: jest.Mock };
+
+  renderer.setDebugEnabled(false);
+  expect(grid.destroy).toHaveBeenCalledTimes(1);
+
+  renderer.setDebugEnabled(true);
+  expect(scene.add.grid).toHaveBeenCalledTimes(2);
+});
+
+test("повторная установка того же флага не перерисовывает слой", function () {
+  const { scene, renderer } = makeRenderer();
+
+  renderer.setDebugEnabled(true);
+
+  expect(scene.add.grid).toHaveBeenCalledTimes(1);
+});
+
+test("render при выключенном слое не рисует сетку", function () {
+  const { scene, renderer } = makeRenderer();
+  renderer.setDebugEnabled(false);
+
+  renderer.render();
+
+  expect(scene.add.grid).toHaveBeenCalledTimes(1);
+});
+
+test("обновление подписи неизвестного месторождения безопасно", function () {
+  const { renderer } = makeRenderer();
+
+  expect(() => renderer.updateDepositLabel(makeDeposit("stone"))).not.toThrow();
+});
+

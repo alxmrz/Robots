@@ -3,7 +3,7 @@ import type { MaybeRef, Ref } from "vue";
 import Phaser from "phaser";
 import Level from "@app/scene/Level";
 import gameConfig from "@app/config/gameConfig";
-import type { GodPanelInfo, SelectedInfo, SimulationInfo } from "@app/scene/Level";
+import type { DebugInfo, GodPanelInfo, SelectedInfo, SimulationInfo } from "@app/scene/Level";
 import type { ResourceStoreInfo } from "@app/economy/ResourceStore";
 import type { PowerInfo } from "@app/energy/PowerInfo";
 import type { GodTool } from "@app/god/GodTool";
@@ -15,6 +15,7 @@ export interface UseGameReturn {
   simulation: Ref<SimulationInfo>;
   power: Ref<PowerInfo | null>;
   godInfo: Ref<GodPanelInfo>;
+  debug: Ref<DebugInfo>;
   mouseX: Ref<number>;
   mouseY: Ref<number>;
   onMouseMove(): void;
@@ -22,6 +23,7 @@ export interface UseGameReturn {
   setGodTool(tool: GodTool | null): void;
   setDepositType(type: ResourceType): void;
   cancelGodTool(): void;
+  toggleDebugLayer(): void;
 }
 
 /**
@@ -38,6 +40,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
   });
   const power = ref<PowerInfo | null>(null);
   const godInfo = ref<GodPanelInfo>({ tool: null, meteorTargets: [], message: null, defeated: false });
+  const debug = ref<DebugInfo>({ enabled: gameConfig.scene.debug.layerDefault });
   const mouseX = ref(0);
   const mouseY = ref(0);
 
@@ -64,6 +67,10 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     godInfo.value = info;
   }
 
+  function handleDebugChange(info: DebugInfo): void {
+    debug.value = info;
+  }
+
   onMounted(() => {
     level = new Level();
     level.setSelectionChangeHandler(handleSelectionChange);
@@ -71,6 +78,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     level.setSimulationChangeHandler(handleSimulationChange);
     level.setPowerChangeHandler(handlePowerChange);
     level.setGodChangeHandler(handleGodChange);
+    level.setDebugChangeHandler(handleDebugChange);
     game = createGame(unref(containerRef), level);
   });
 
@@ -91,6 +99,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     scene.setSimulationChangeHandler(null);
     scene.setPowerChangeHandler(null);
     scene.setGodChangeHandler(null);
+    scene.setDebugChangeHandler(null);
   }
 
   function destroyGame(): void {
@@ -115,6 +124,12 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
 
   function cancelGodTool(): void {
     setGodTool(null);
+  }
+
+  function toggleDebugLayer(): void {
+    if (level) {
+      level.toggleDebugLayer();
+    }
   }
 
   function onMouseMove(): void {
@@ -150,6 +165,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     simulation,
     power,
     godInfo,
+    debug,
     mouseX,
     mouseY,
     onMouseMove,
@@ -157,6 +173,7 @@ export default function useGame(containerRef: MaybeRef<HTMLElement | null>): Use
     setGodTool,
     setDepositType,
     cancelGodTool,
+    toggleDebugLayer,
   };
 }
 

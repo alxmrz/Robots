@@ -15,6 +15,7 @@ interface Chainable {
   setColor: jest.Mock;
   setPosition: jest.Mock;
   setText: jest.Mock;
+  destroy: jest.Mock;
 }
 
 interface Pointer {
@@ -89,6 +90,7 @@ function chainable(): Chainable {
   target.setColor = jest.fn().mockReturnThis();
   target.setPosition = jest.fn().mockReturnThis();
   target.setText = jest.fn().mockReturnThis();
+  target.destroy = jest.fn();
 
   return target;
 }
@@ -899,6 +901,7 @@ test("подсветка допустимой клетки обновляетс�
 
   expect(highlight).toHaveBeenCalledWith(
     expect.any(Object),
+    true,
     true
   );
 });
@@ -938,7 +941,7 @@ test("занятая клетка подсвечена как запрещённ
 
   level.handlePointerMove(pointerAtWorld(level, hq.getX() * 50 + 25, hq.getY() * 50 + 25));
 
-  expect(highlight).toHaveBeenCalledWith(expect.any(Object), false);
+  expect(highlight).toHaveBeenCalledWith(expect.any(Object), false, false);
 });
 
 test("на паузе снос помечается как отложенный", function () {
@@ -977,7 +980,7 @@ test("движение указателя в режиме сноса прове�
     pointerAtWorld(level, warehouse.getX() * 50 + 25, warehouse.getY() * 50 + 25)
   );
 
-  expect(highlight).toHaveBeenCalledWith(expect.any(Object), true);
+  expect(highlight).toHaveBeenCalledWith(expect.any(Object), true, false);
 });
 
 test("клик в режиме прицеливания не меняет выбор", function () {
@@ -1015,4 +1018,43 @@ test("выбор инструмента до create не падает", function
   const level = createLevel();
 
   expect(() => level.applyGodTool(new Point(10, 10))).not.toThrow();
+});
+
+test("переключатель меняет флаг слоя", function () {
+  const level = createLevel();
+  level.create();
+  const handler = jest.fn();
+  level.setDebugChangeHandler(handler);
+
+  expect(level.getDebugInfo().enabled).toBe(true);
+
+  level.toggleDebugLayer();
+
+  expect(level.getDebugInfo().enabled).toBe(false);
+  expect(handler).toHaveBeenLastCalledWith({ enabled: false });
+
+  level.toggleDebugLayer();
+
+  expect(level.getDebugInfo().enabled).toBe(true);
+  expect(handler).toHaveBeenLastCalledWith({ enabled: true });
+});
+
+test("переключатель слоя до create не падает", function () {
+  const level = createLevel();
+
+  expect(() => level.toggleDebugLayer()).not.toThrow();
+});
+
+test("переключатель слоя без подписчика не падает", function () {
+  const level = createLevel();
+  level.create();
+  level.setDebugChangeHandler(null);
+
+  expect(() => level.toggleDebugLayer()).not.toThrow();
+});
+
+test("снимок слоя без рендерера использует значение по умолчанию", function () {
+  const level = createLevel();
+
+  expect(level.getDebugInfo()).toStrictEqual({ enabled: gameConfig.scene.debug.layerDefault });
 });

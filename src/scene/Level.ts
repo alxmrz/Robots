@@ -32,6 +32,11 @@ export interface SimulationInfo {
   speed: number;
 }
 
+/** Снимок отладочного слоя для панели интерфейса. */
+export interface DebugInfo {
+  enabled: boolean;
+}
+
 export type SelectedObject = Deposit | Building | Unit;
 
 export type SelectedInfo =
@@ -49,6 +54,7 @@ export type StoreChangeHandler = (info: ResourceStoreInfo | null) => void;
 export type SimulationChangeHandler = (info: SimulationInfo) => void;
 export type PowerChangeHandler = (info: PowerInfo) => void;
 export type GodChangeHandler = (info: GodPanelInfo) => void;
+export type DebugChangeHandler = (info: DebugInfo) => void;
 
 /** Снимок режима бога для панели интерфейса: выбранный инструмент и мишени. */
 export interface GodPanelInfo {
@@ -103,6 +109,8 @@ export default class Level extends Phaser.Scene {
 
   private godChangeHandler: GodChangeHandler | null;
 
+  private debugChangeHandler: DebugChangeHandler | null;
+
   private godTool: GodTool | null;
 
   private depositType: ResourceType;
@@ -121,6 +129,7 @@ export default class Level extends Phaser.Scene {
     this.simulationChangeHandler = null;
     this.powerChangeHandler = null;
     this.godChangeHandler = null;
+    this.debugChangeHandler = null;
     this.godTool = null;
     this.depositType = "stone";
   }
@@ -272,7 +281,7 @@ export default class Level extends Phaser.Scene {
 
     const cell = this.toWorldPoint(pointer);
 
-    this.requireRenderer().showGodHighlight(cell, this.canApplyGodTool(cell));
+    this.requireRenderer().showGodHighlight(cell, this.canApplyGodTool(cell), this.isMeteorTool());
   }
 
   private canApplyGodTool(cell: Point): boolean {
@@ -581,6 +590,39 @@ export default class Level extends Phaser.Scene {
     this.simulationChangeHandler(this.getSimulationInfo());
   }
 
+  public setDebugChangeHandler(handler: DebugChangeHandler | null): void {
+    this.debugChangeHandler = handler;
+  }
+
+  public getDebugInfo(): DebugInfo {
+    return { enabled: this.rendererDebugEnabled() };
+  }
+
+  private rendererDebugEnabled(): boolean {
+    const renderer = this.sceneRenderer;
+
+    return renderer ? renderer.isDebugEnabled() : gameConfig.scene.debug.layerDefault;
+  }
+
+  public toggleDebugLayer(): void {
+    const renderer = this.sceneRenderer;
+
+    if (!renderer) {
+      return;
+    }
+
+    renderer.setDebugEnabled(!renderer.isDebugEnabled());
+    this.notifyDebug();
+  }
+
+  private notifyDebug(): void {
+    if (!this.debugChangeHandler) {
+      return;
+    }
+
+    this.debugChangeHandler(this.getDebugInfo());
+  }
+
   public handleKeyDown(event: KeyLike): void {
     if (event.key === PAUSE_KEY) {
       this.togglePause();
@@ -643,6 +685,7 @@ export default class Level extends Phaser.Scene {
     this.simulationChangeHandler = null;
     this.powerChangeHandler = null;
     this.godChangeHandler = null;
+    this.debugChangeHandler = null;
     this.godTool = null;
     this.depositType = "stone";
     this.cursors = null;

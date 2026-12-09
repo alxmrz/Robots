@@ -6,7 +6,9 @@ const mockSetSimulationChangeHandler = jest.fn();
 const mockSetStoreChangeHandler = jest.fn();
 const mockSetPowerChangeHandler = jest.fn();
 const mockSetGodChangeHandler = jest.fn();
+const mockSetDebugChangeHandler = jest.fn();
 const mockSetGodTool = jest.fn();
+const mockToggleDebugLayer = jest.fn();
 const mockSetDepositType = jest.fn();
 
 jest.mock('vue', () => {
@@ -44,7 +46,9 @@ jest.mock('@app/scene/Level', () => ({
         setStoreChangeHandler: jest.Mock;
         setPowerChangeHandler: jest.Mock;
         setGodChangeHandler: jest.Mock;
+        setDebugChangeHandler: jest.Mock;
         setGodTool: jest.Mock;
+        toggleDebugLayer: jest.Mock;
         setDepositType: jest.Mock;
     }) {
         this.setSelectionChangeHandler = mockSetSelectionChangeHandler;
@@ -52,7 +56,9 @@ jest.mock('@app/scene/Level', () => ({
         this.setStoreChangeHandler = mockSetStoreChangeHandler;
         this.setPowerChangeHandler = mockSetPowerChangeHandler;
         this.setGodChangeHandler = mockSetGodChangeHandler;
+        this.setDebugChangeHandler = mockSetDebugChangeHandler;
         this.setGodTool = mockSetGodTool;
+        this.toggleDebugLayer = mockToggleDebugLayer;
         this.setDepositType = mockSetDepositType;
     })
 }));
@@ -96,7 +102,9 @@ beforeEach(function () {
     mockSetStoreChangeHandler.mockClear();
     mockSetPowerChangeHandler.mockClear();
     mockSetGodChangeHandler.mockClear();
+    mockSetDebugChangeHandler.mockClear();
     mockSetGodTool.mockClear();
+    mockToggleDebugLayer.mockClear();
     mockSetDepositType.mockClear();
 });
 
@@ -124,6 +132,7 @@ test("mounted creates a Phaser game and wires both handlers", function () {
     expect(mockSetStoreChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetPowerChangeHandler).toHaveBeenCalledWith(expect.any(Function));
     expect(mockSetGodChangeHandler).toHaveBeenCalledWith(expect.any(Function));
+    expect(mockSetDebugChangeHandler).toHaveBeenCalledWith(expect.any(Function));
 });
 
 test("selection updates are exposed through a reactive ref", function () {
@@ -312,6 +321,7 @@ test("unmounting destroys the game and detaches the handlers", function () {
     expect(mockSetStoreChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetPowerChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockSetGodChangeHandler).toHaveBeenLastCalledWith(null);
+    expect(mockSetDebugChangeHandler).toHaveBeenLastCalledWith(null);
     expect(mockDestroy).toHaveBeenCalledWith(true);
 });
 
@@ -326,6 +336,7 @@ test("unmounting before mount is a no-op", function () {
     expect(mockSetStoreChangeHandler).not.toHaveBeenCalled();
     expect(mockSetPowerChangeHandler).not.toHaveBeenCalled();
     expect(mockSetGodChangeHandler).not.toHaveBeenCalled();
+    expect(mockSetDebugChangeHandler).not.toHaveBeenCalled();
 });
 
 test("unmounting twice only destroys the game once", function () {
@@ -477,4 +488,36 @@ test("панель показывает поражение", function () {
     handler({ tool: null, meteorTargets: [], message: null, defeated: true });
 
     expect(game.godInfo.value.defeated).toBe(true);
+});
+
+test("панель получает снимок отладочного слоя", function () {
+    const game = useGame(container());
+    mountedCallback()();
+    const handler = mockSetDebugChangeHandler.mock.calls[0]![0] as (info: { enabled: boolean }) => void;
+
+    handler({ enabled: false });
+
+    expect(game.debug.value).toStrictEqual({ enabled: false });
+});
+
+test("отладочный слой начинается включённым", function () {
+    const game = useGame(container());
+
+    expect(game.debug.value).toStrictEqual({ enabled: true });
+});
+
+test("переключатель слоя доходит до сцены", function () {
+    const game = useGame(container());
+    mountedCallback()();
+
+    game.toggleDebugLayer();
+
+    expect(mockToggleDebugLayer).toHaveBeenCalledTimes(1);
+});
+
+test("переключатель слоя до монтирования безопасен", function () {
+    const game = useGame(container());
+
+    expect(() => game.toggleDebugLayer()).not.toThrow();
+    expect(mockToggleDebugLayer).not.toHaveBeenCalled();
 });

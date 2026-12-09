@@ -19,6 +19,7 @@ export interface GridStub {
   setOrigin: jest.Mock;
   setStrokeStyle: jest.Mock;
   setCellPadding: jest.Mock;
+  destroy: jest.Mock;
 }
 
 export interface TextStub extends ShapeStub {
@@ -193,7 +194,8 @@ export function gridStub(): GridStub {
     const grid: GridStub = {
         setOrigin: jest.fn().mockReturnThis(),
         setStrokeStyle: jest.fn().mockReturnThis(),
-        setCellPadding: jest.fn().mockReturnThis()
+        setCellPadding: jest.fn().mockReturnThis(),
+        destroy: jest.fn()
     };
 
     return grid;

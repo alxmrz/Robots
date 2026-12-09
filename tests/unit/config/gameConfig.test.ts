@@ -178,3 +178,9 @@ test("числа режима бога", function () {
   );
   expect(typeof gameConfig.scene.god.targetStrokeWidth).toBe("number");
 });
+
+test("числа подписи и слоя", function () {
+  expect(typeof gameConfig.scene.deposit.labelOffset).toBe("number");
+  expect(gameConfig.scene.deposit.labelOffset).toBeGreaterThan(0);
+  expect(gameConfig.scene.debug.layerDefault).toBe(true);
+});

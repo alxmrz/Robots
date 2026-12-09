@@ -45,6 +45,7 @@ export interface DebugVisual {
   roadColor: number;
   powerZoneColor: number;
   strokeWidth: number;
+  layerDefault: boolean;
 }
 
 export interface GodVisual {
@@ -101,6 +102,7 @@ export interface GameConfig {
       defaultColor: number;
       selectionColor: number;
       selectionStrokeWidth: number;
+      labelOffset: number;
     };
     buildings: BuildingVisual;
     units: UnitVisual;
@@ -253,6 +255,7 @@ const gameConfig: GameConfig = {
       // highlight never blends in; guarded by a test in gameConfig.test.ts.
       selectionColor: 0x90ee90,
       selectionStrokeWidth: 3,
+      labelOffset: 16,
     },
     buildings: {
       defaultColor: 0x78909c,
@@ -271,6 +274,7 @@ const gameConfig: GameConfig = {
       roadColor: 0xffffff,
       powerZoneColor: 0x00e5ff,
       strokeWidth: 2,
+      layerDefault: true,
     },
     god: {
       targetColor: 0xff1744,

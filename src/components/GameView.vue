@@ -60,6 +60,19 @@
         {{ simulationText }}
       </p>
       <h3 class="debug-title">
+        Отладочный слой:
+      </h3>
+      <div class="god-tools">
+        <button
+          id="debugToggle"
+          type="button"
+          :class="{ 'god-active': debug.enabled }"
+          @click="toggleDebugLayer"
+        >
+          {{ debugText }}
+        </button>
+      </div>
+      <h3 class="debug-title">
         Энергосеть:
       </h3>
       <ul
@@ -276,6 +289,7 @@ const {
   simulation,
   power,
   godInfo,
+  debug,
   mouseX,
   mouseY,
   onMouseMove,
@@ -283,6 +297,7 @@ const {
   setGodTool,
   setDepositType,
   cancelGodTool,
+  toggleDebugLayer,
 } = useGame(container);
 
 const minableTypes = computed(() => gameConfig.economy.minableResources);
@@ -347,6 +362,8 @@ const simulationText = computed(() => {
   if (simulation.value.paused) return 'Пауза';
   return `Скорость ×${simulation.value.speed}`;
 });
+
+const debugText = computed(() => (debug.value.enabled ? 'Скрыть слой' : 'Показать слой'));
 
 const godStateText = computed(() => {
   const tool = godInfo.value.tool;

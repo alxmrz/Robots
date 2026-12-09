@@ -30,6 +30,7 @@ export interface DepositShape {
 }
 
 export interface TextLike {
+  text: string;
   setText(text: string): TextLike;
   setOrigin(x: number, y: number): TextLike;
   setPosition?(x: number, y: number): TextLike;
@@ -67,6 +68,7 @@ export interface GridLike {
   setOrigin(x: number, y: number): GridLike;
   setStrokeStyle(width: number, color: number): GridLike;
   setCellPadding(padding: number): GridLike;
+  destroy(): void;
 }
 
 export interface SceneLike {
@@ -110,6 +112,10 @@ export default class SceneRenderer {
 
   private shapes: Map<Deposit, DepositShape>;
 
+  private depositLabels: Map<Deposit, TextLike>;
+
+  private grid: GridLike | null;
+
   private selected: Deposit | null;
 
   private buildings: Map<Building, BuildingObjects>;
@@ -128,10 +134,14 @@ export default class SceneRenderer {
 
   private highlightGraphics: GraphicsLike | null;
 
+  private debugEnabled: boolean;
+
   public constructor(scene: SceneLike, map: WorldMap) {
     this.scene = scene;
     this.map = map;
     this.shapes = new Map<Deposit, DepositShape>();
+    this.depositLabels = new Map<Deposit, TextLike>();
+    this.grid = null;
     this.buildings = new Map<Building, BuildingObjects>();
     this.units = new Map<Unit, UnitObjects>();
     this.selected = null;
@@ -141,6 +151,7 @@ export default class SceneRenderer {
     this.zoneGraphics = [];
     this.targetGraphics = [];
     this.highlightGraphics = null;
+    this.debugEnabled = gameConfig.scene.debug.layerDefault;
   }
 
   public getShape(deposit: Deposit): DepositShape | undefined {
@@ -182,9 +193,15 @@ export default class SceneRenderer {
   }
 
   public render(world?: GameWorld): void {
-    this.drawGrid();
+    this.drawGridIfEnabled();
     this.map.getDeposits().forEach((deposit) => this.drawDeposit(deposit));
     this.renderWorld(world);
+  }
+
+  private drawGridIfEnabled(): void {
+    if (this.debugEnabled) {
+      this.drawGrid();
+    }
   }
 
   private renderWorld(world?: GameWorld): void {
@@ -287,7 +304,7 @@ export default class SceneRenderer {
   private drawGrid(): void {
     const grid = gameConfig.scene.grid;
 
-    this.scene.add
+    this.grid = this.scene.add
       .grid(
         0,
         0,
@@ -306,6 +323,29 @@ export default class SceneRenderer {
     const visual = depositVisual(deposit.getResourceType());
 
     this.shapes.set(deposit, this.createShape(visual.shape, point, visual.color));
+    this.depositLabels.set(deposit, this.drawDepositLabel(deposit, point));
+  }
+
+  private drawDepositLabel(deposit: Deposit, point: Point): TextLike {
+    const y = point.getY() - gameConfig.scene.deposit.labelOffset;
+
+    return this.scene.add
+      .text(point.getX(), y, depositLabel(deposit))
+      .setOrigin(LABEL_ORIGIN, LABEL_ORIGIN);
+  }
+
+  public updateDepositLabel(deposit: Deposit): void {
+    const label = this.depositLabels.get(deposit);
+
+    if (label) {
+      this.setTextIfChanged(label, depositLabel(deposit));
+    }
+  }
+
+  private setTextIfChanged(label: TextLike, text: string): void {
+    if (label.text !== text) {
+      label.setText(text);
+    }
   }
 
   public drawBuilding(building: Building): void {
@@ -363,17 +403,73 @@ export default class SceneRenderer {
     this.syncDeposits(world.getDeposits());
     this.syncBuildings(world.getBuildings());
     this.syncUnits(world.getUnits());
-    this.refreshPath(world);
-    this.refreshPowerZones(world);
+    this.refreshDebugLayer(world);
     this.refreshMeteorTargets(world.getGodInfo().meteorTargets);
   }
 
+  private refreshDebugLayer(world: GameWorld): void {
+    if (this.debugEnabled) {
+      this.refreshPath(world);
+      this.refreshPowerZones(world);
+      return;
+    }
+
+    this.clearDebug();
+  }
+
+  public setDebugEnabled(enabled: boolean): void {
+    if (this.debugEnabled === enabled) {
+      return;
+    }
+
+    this.debugEnabled = enabled;
+    this.applyDebugLayer();
+  }
+
+  public isDebugEnabled(): boolean {
+    return this.debugEnabled;
+  }
+
+  private applyDebugLayer(): void {
+    if (this.debugEnabled) {
+      this.drawGrid();
+      return;
+    }
+
+    this.clearDebug();
+  }
+
+  private clearDebug(): void {
+    this.clearGrid();
+    this.clearPath();
+    this.clearPowerZones();
+  }
+
+  private clearGrid(): void {
+    if (this.grid === null) {
+      return;
+    }
+
+    this.grid.destroy();
+    this.grid = null;
+  }
+
   /**
-   * Дорисовывает месторождения, появившиеся в мире после старта сцены. Слой не
-   * перерисовывается целиком: месторождения неизменяемы и не удаляются.
+   * Дорисовывает месторождения, появившиеся в мире после старта сцены, и
+   * обновляет подписи уже известных месторождений, потому что их остаток
+   * меняется по мере добычи.
    */
   private syncDeposits(deposits: Deposit[]): void {
-    deposits.filter((deposit) => !this.shapes.has(deposit)).forEach((deposit) => this.drawDeposit(deposit));
+    deposits.forEach((deposit) => this.syncDeposit(deposit));
+  }
+
+  private syncDeposit(deposit: Deposit): void {
+    if (this.shapes.has(deposit)) {
+      this.updateDepositLabel(deposit);
+      return;
+    }
+
+    this.drawDeposit(deposit);
   }
 
   /**
@@ -488,14 +584,44 @@ export default class SceneRenderer {
   }
 
   /**
-   * Подсвечивает клетку под указателем цветом допустимости: разрешённая клетка
-   * рисуется одним цветом, запрещённая — другим. Проверку делает домен.
+   * Подсвечивает область под указателем цветом допустимости: разрешённая
+   * клетка рисуется одним цветом, запрещённая — другим. Для метеорита
+   * подсвечивается граница радиуса поражения, для остальных инструментов —
+   * сама клетка. Проверку допустимости делает домен.
    */
-  public showGodHighlight(cell: Point, allowed: boolean): void {
+  public showGodHighlight(cell: Point, allowed: boolean, meteor = false): void {
     this.hideGodHighlight();
 
     const graphics = this.scene.add.graphics();
     const color = this.highlightColor(allowed);
+
+    this.drawHighlight(graphics, cell, color, meteor);
+
+    this.highlightGraphics = graphics;
+  }
+
+  private drawHighlight(
+    graphics: GraphicsLike,
+    cell: Point,
+    color: number,
+    meteor: boolean
+  ): void {
+    if (meteor) {
+      this.drawMeteorHighlight(graphics, cell, color);
+      return;
+    }
+
+    this.drawCellHighlight(graphics, cell, color);
+  }
+
+  private drawMeteorHighlight(graphics: GraphicsLike, cell: Point, color: number): void {
+    const center = this.map.cellToPixels(cell.getX(), cell.getY());
+    const radius = gameConfig.god.meteorRadiusTiles * gameConfig.world.tileSizePx;
+
+    this.strokeCircle(graphics, center, radius, color);
+  }
+
+  private drawCellHighlight(graphics: GraphicsLike, cell: Point, color: number): void {
     const rect = this.cellRect(cell);
 
     graphics.lineStyle(gameConfig.scene.god.targetStrokeWidth, color);
@@ -506,8 +632,21 @@ export default class SceneRenderer {
     graphics.lineTo(rect.x, rect.y + rect.height);
     graphics.lineTo(rect.x, rect.y);
     graphics.strokePath();
+  }
 
-    this.highlightGraphics = graphics;
+  private strokeCircle(
+    graphics: GraphicsLike,
+    center: Point,
+    radius: number,
+    color: number
+  ): void {
+    graphics.lineStyle(gameConfig.scene.god.targetStrokeWidth, color);
+    graphics.beginPath();
+    graphics.moveTo(center.getX() + radius, center.getY());
+    this.circlePoints(center, radius).forEach((point) =>
+      graphics.lineTo(point.getX(), point.getY())
+    );
+    graphics.strokePath();
   }
 
   public hideGodHighlight(): void {
@@ -835,6 +974,10 @@ function labelState(unit: Unit): string {
 
 function depositRadius(): number {
   return (gameConfig.world.tileSizePx * gameConfig.scene.deposit.sizeRatio) / 2;
+}
+
+function depositLabel(deposit: Deposit): string {
+  return `${deposit.getResourceType()}: ${deposit.getAmount()}`;
 }
 
 function depositStroke(): [number, number] {
