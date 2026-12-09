@@ -1,4 +1,6 @@
 # Robots
+[![check](https://img.shields.io/github/actions/workflow/status/alxmrz/Robots/ci.yml?branch=master&job=check&label=check)](https://github.com/alxmrz/Robots/actions/workflows/ci.yml)
+[![coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/alxmrz/Robots/actions/workflows/ci.yml)
 Robot's city...will be in the future :)
 
 Download the code and run *dist/index.html* to watch it in action or run command `$ npm run build` in root directory to compile the code to dist/ folder.
