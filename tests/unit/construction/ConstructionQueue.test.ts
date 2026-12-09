@@ -15,6 +15,12 @@ function repairTask(): ConstructionTask {
   return ConstructionTask.forRepair(building);
 }
 
+function demolishTask(): ConstructionTask {
+  const building = makeBuilding("mine", 10, 10, "active");
+
+  return ConstructionTask.forDemolish(building);
+}
+
 test("стройка раньше ремонта", function () {
   const queue = new ConstructionQueue();
   const repair = repairTask();
@@ -25,6 +31,18 @@ test("стройка раньше ремонта", function () {
 
   expect(queue.next()).toBe(build);
   expect(queue.next()).toBe(repair);
+});
+
+test("демонтаж ниже ремонта", function () {
+  const queue = new ConstructionQueue();
+  const demolish = demolishTask();
+  const repair = repairTask();
+
+  queue.add(demolish);
+  queue.add(repair);
+
+  expect(queue.next()).toBe(repair);
+  expect(queue.next()).toBe(demolish);
 });
 
 test("приоритет здания", function () {

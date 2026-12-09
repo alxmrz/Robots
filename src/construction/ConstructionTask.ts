@@ -1,3 +1,4 @@
+import gameConfig from "@app/config/gameConfig";
 import type Building from "@app/buildings/Building";
 import { costTypes } from "@app/buildings/BuildingDefinition";
 import type { BuildingDefinition } from "@app/buildings/BuildingDefinition";
@@ -6,7 +7,7 @@ import type { ResourceType } from "@app/economy/ResourceType";
 
 const MS_PER_SECOND = 1000;
 
-export type ConstructionKind = "build" | "repair";
+export type ConstructionKind = "build" | "repair" | "demolish";
 
 export default class ConstructionTask {
   private kind: ConstructionKind;
@@ -56,6 +57,18 @@ export default class ConstructionTask {
     const requiredMs = definition.getBuildSeconds() * MS_PER_SECOND * fraction;
 
     return new ConstructionTask("repair", building, cost, requiredMs, definition.getPriority());
+  }
+
+  public static forDemolish(building: Building): ConstructionTask {
+    const definition = building.getDefinition();
+
+    return new ConstructionTask(
+      "demolish",
+      building,
+      {},
+      gameConfig.buildings.demolishSeconds * MS_PER_SECOND,
+      definition.getPriority()
+    );
   }
 
   public getKind(): ConstructionKind {
@@ -132,7 +145,13 @@ export default class ConstructionTask {
       return;
     }
 
-    this.repairBuilding();
+    this.completeNonBuild();
+  }
+
+  private completeNonBuild(): void {
+    if (this.kind === "repair") {
+      this.repairBuilding();
+    }
   }
 
   private repairBuilding(): void {

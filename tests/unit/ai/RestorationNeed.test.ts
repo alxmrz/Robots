@@ -1,6 +1,9 @@
 import RestorationNeed from "@app/ai/RestorationNeed";
 import PlannerPlacement from "@app/ai/PlannerPlacement";
 import ConstructionTask from "@app/construction/ConstructionTask";
+import GameWorld from "@app/core/GameWorld";
+import WorldMap from "@app/world/WorldMap";
+import gameConfig from "@app/config/gameConfig";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import { makeBuilding } from "../../helpers/buildings";
@@ -90,5 +93,24 @@ test("штаб не отстраивается", function () {
 test("нет повреждений и восстановления — тишина", function () {
   const { need } = makeNeed();
 
+  expect(need.plan()).toBe(false);
+});
+
+test("демонтаж исчерпанного рудника не заказывает восстановление", function () {
+  const world = new GameWorld(new WorldMap());
+  const map = world.getMap();
+  map.addDeposit(new Deposit("iron_ore", 0, [new Point(40, 40)]));
+  const mine = world.addActiveBuilding("mine", new Point(40, 40));
+  const need = new RestorationNeed(world, new PlannerPlacement(map, world.getPlacement(), world.getRegistry()));
+  const builder = world.getBuilders()[0]!;
+
+  world.workOnTask(
+    builder,
+    ConstructionTask.forDemolish(mine),
+    gameConfig.buildings.demolishSeconds * 1000
+  );
+
+  expect(world.getBuildings()).not.toContain(mine);
+  expect(world.takePendingRebuild()).toBeNull();
   expect(need.plan()).toBe(false);
 });

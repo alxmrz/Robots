@@ -135,6 +135,7 @@ export interface GameConfig {
     priorities: Record<string, number>;
     costs: Record<string, Partial<Record<ResourceType, number>>>;
     buildSeconds: Record<string, number>;
+    demolishSeconds: number;
     requiresDeposit: string[];
     energySources: string[];
     passable: string[];
@@ -351,6 +352,7 @@ const gameConfig: GameConfig = {
       powerLine: 5,
       road: 3,
     },
+    demolishSeconds: 8,
     requiresDeposit: ["mine"],
     energySources: ["hq", "powerPlant"],
     passable: ["road", "powerLine"],

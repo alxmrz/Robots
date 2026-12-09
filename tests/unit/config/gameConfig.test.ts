@@ -98,6 +98,10 @@ test("приоритет дороги", function () {
   expect(gameConfig.buildings.priorities.road).toBe(4);
 });
 
+test("время демонтажа в конфиге", function () {
+  expect(gameConfig.buildings.demolishSeconds).toBe(8);
+});
+
 test("время погрузки/выгрузки и буфер рудника", function () {
   expect(gameConfig.units.truckLoadSeconds).toBe(1);
   expect(gameConfig.units.truckUnloadSeconds).toBe(1);

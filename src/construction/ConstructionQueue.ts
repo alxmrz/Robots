@@ -94,5 +94,9 @@ function comparePriority(first: QueueEntry, second: QueueEntry): number {
 }
 
 function kindRank(task: ConstructionTask): number {
+  return task.getKind() === "demolish" ? 2 : buildOrRepairRank(task);
+}
+
+function buildOrRepairRank(task: ConstructionTask): number {
   return task.getKind() === "build" ? 0 : 1;
 }

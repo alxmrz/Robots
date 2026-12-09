@@ -29,6 +29,17 @@ test("рудник встаёт на месторождение", function () {
   expect(spot!.equals(new Point(30, 30))).toBe(true);
 });
 
+test("рудник не ставится на пустое месторождение", function () {
+  const { placement, map, registry } = makePlacement();
+  map.addDeposit(new Deposit("iron_ore", 0, [new Point(30, 30)]));
+  map.addDeposit(new Deposit("iron_ore", 600, [new Point(40, 40)]));
+
+  const spot = placement.depositSpot("iron_ore", registry.get("mine"));
+
+  expect(spot).not.toBeNull();
+  expect(spot!.equals(new Point(40, 40))).toBe(true);
+});
+
 test("здание рядом с сетью", function () {
   const { placement, map, registry } = makePlacement();
   const hq = makeBuilding("hq", 48, 48, "active");

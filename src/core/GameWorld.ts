@@ -297,13 +297,27 @@ export default class GameWorld
   }
 
   private removeDestroyed(building: Building): void {
+    this.removeBuildingEverywhere(building);
+    this.rememberRebuild(building);
+  }
+
+  /**
+   * Убирает здание из мира целиком: задачи и заявки, рейсы, связи питания,
+   * клетки карты, склад, производитель и запись рудника. Тип здания здесь не
+   * запоминается — решение об отстройке принимает вызывающий.
+   */
+  private removeBuildingEverywhere(building: Building): void {
     this.removeBuildingTasks(building);
     this.abortTrucksFor(building);
     this.removePowerLinksFor(building);
     this.map.removeBuilding(building);
     this.store.removeWarehouse(building);
     this.production.forget(building);
-    this.rememberRebuild(building);
+    this.removeMinesFor(building);
+  }
+
+  private removeMinesFor(building: Building): void {
+    this.mines = this.mines.filter((mine) => mine.getBuilding() !== building);
   }
 
   private removePowerLinksFor(building: Building): void {
@@ -491,11 +505,25 @@ export default class GameWorld
   }
 
   private completeTask(builder: Builder, task: ConstructionTask): void {
+    if (task.getKind() === "demolish") {
+      this.completeDemolition(builder, task);
+      return;
+    }
+
     task.complete();
     this.map.applyBuildingPassage(task.getBuilding());
     this.requests.removeFor(task);
     this.trackWarehouse(task.getBuilding());
     builder.clearTask();
+  }
+
+  private completeDemolition(builder: Builder, task: ConstructionTask): void {
+    this.demolishBuilding(task.getBuilding());
+    builder.clearTask();
+  }
+
+  private demolishBuilding(building: Building): void {
+    this.removeBuildingEverywhere(building);
   }
 
   private tickTrucks(elapsedMs: number): void {

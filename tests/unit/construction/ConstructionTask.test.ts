@@ -1,4 +1,5 @@
 import ConstructionTask, { damageFraction, scaleCost } from "@app/construction/ConstructionTask";
+import gameConfig from "@app/config/gameConfig";
 import { definition, makeBuilding } from "../../helpers/buildings";
 
 function makeBuildTask(): ConstructionTask {
@@ -133,3 +134,30 @@ test("смета опоры не ждёт провод", function () {
 
   expect(task.isReady()).toBe(true);
 });
+
+test("смета демонтажа пуста", function () {
+  const building = makeBuilding("mine", 10, 10, "active");
+  const task = ConstructionTask.forDemolish(building);
+
+  expect(task.getKind()).toBe("demolish");
+  expect(task.getCost()).toEqual({});
+  expect(task.isReady()).toBe(true);
+  expect(task.getPriority()).toBe(definition("mine").getPriority());
+});
+
+test("демонтаж идёт время из конфига", function () {
+  const building = makeBuilding("mine", 10, 10, "active");
+  const task = ConstructionTask.forDemolish(building);
+
+  expect(task.getRequiredMs()).toBe(gameConfig.buildings.demolishSeconds * 1000);
+});
+
+test("завершение демонтажа не меняет состояние здания", function () {
+  const building = makeBuilding("mine", 10, 10, "active");
+  const task = ConstructionTask.forDemolish(building);
+
+  task.complete();
+
+  expect(building.getState()).toBe("active");
+});
+

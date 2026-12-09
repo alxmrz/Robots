@@ -1579,3 +1579,98 @@ test("разрушенное здание снимает рейс грузови
 
   expect(truck.getJob()).toBeNull();
 });
+
+function trackedMine(world: GameWorld, type: "stone" | "iron_ore", x: number, y: number): Building {
+  world.getMap().addDeposit(new Deposit(type, 600, [new Point(x, y)]));
+  const mine = world.addActiveBuilding("mine", new Point(x, y));
+
+  world.syncMines();
+
+  return mine;
+}
+
+test("погибший рудник исчезает из источников предложения", function () {
+  const world = makePoweredWorld();
+  const mine = trackedMine(world, "stone", 40, 40);
+
+  expect(world.getMines()).toHaveLength(1);
+  expect(world.getSupplies()).toHaveLength(1);
+
+  mine.damage(mine.getMaxHp());
+  world.cleanupDestroyed();
+
+  expect(world.getMines()).toHaveLength(0);
+  expect(world.getSupplies()).toHaveLength(0);
+});
+
+test("рейс к разрушенному руднику не находит буфер", function () {
+  const world = makePoweredWorld();
+  const mine = trackedMine(world, "stone", 40, 40);
+  world.tickMines(gameConfig.production.mine.seconds * 1000);
+  const truck = world.getTrucks()[0]!;
+
+  world.getDispatcher().update(world, [truck]);
+  expect(truck.getJob()?.source).toBe(mine);
+
+  truck.clearJob();
+  mine.damage(mine.getMaxHp());
+  world.cleanupDestroyed();
+  world.getDispatcher().update(world, [truck]);
+
+  expect(truck.getJob()).toBeNull();
+});
+
+test("уборка одного рудника не трогает остальные", function () {
+  const world = makePoweredWorld();
+  const destroyed = trackedMine(world, "stone", 40, 40);
+  const alive = trackedMine(world, "iron_ore", 42, 42);
+
+  destroyed.damage(destroyed.getMaxHp());
+  world.cleanupDestroyed();
+
+  expect(world.getMines().map((mine) => mine.getBuilding())).toEqual([alive]);
+  expect(world.getSupplies().map((supply) => supply.getBuilding())).toEqual([alive]);
+});
+
+function demolishTask(world: GameWorld, building: Building): ConstructionTask {
+  const task = ConstructionTask.forDemolish(building);
+  const builder = world.getBuilders()[0]!;
+
+  world.workOnTask(builder, task, gameConfig.buildings.demolishSeconds * 1000);
+
+  return task;
+}
+
+test("демонтаж снимает здание с карты", function () {
+  const world = makePoweredWorld();
+  const mine = trackedMine(world, "stone", 40, 40);
+
+  demolishTask(world, mine);
+
+  expect(world.getBuildings()).not.toContain(mine);
+  expect(world.getMap().getBuildingAt(40, 40)).toBeNull();
+  expect(world.getMines()).toHaveLength(0);
+});
+
+test("демонтаж не кладёт тип в восстановление", function () {
+  const world = makePoweredWorld();
+  const mine = trackedMine(world, "stone", 40, 40);
+
+  demolishTask(world, mine);
+
+  expect(world.takePendingRebuild()).toBeNull();
+});
+
+test("демонтаж возвращает клетку месторождению", function () {
+  const world = makePoweredWorld();
+  const deposit = new Deposit("stone", 600, [new Point(40, 40)]);
+  world.getMap().addDeposit(deposit);
+  const mine = world.addActiveBuilding("mine", new Point(40, 40));
+
+  demolishTask(world, mine);
+
+  expect(world.getMap().isFree(40, 40)).toBe(false);
+  expect(world.getMap().getDepositAt(40, 40)).toBe(deposit);
+  expect(world.getMap().getBuildingAt(40, 40)).toBeNull();
+});
+

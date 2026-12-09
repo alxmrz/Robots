@@ -5,6 +5,7 @@ import Random from "@app/core/Random";
 import Deposit from "@app/world/Deposit";
 import Point from "@app/core/Point";
 import gameConfig from "@app/config/gameConfig";
+import type Building from "@app/buildings/Building";
 import { powerEveryBuilding } from "../helpers/power";
 import { runTicks } from "../helpers/loop";
 
@@ -204,4 +205,70 @@ function firstMine(world: GameWorld) {
 
 function mineCount(world: GameWorld): number {
   return world.getBuildings().filter((building) => building.getType() === "mine").length;
+}
+
+function activeMine(world: GameWorld) {
+  return (
+    world
+      .getBuildings()
+      .find((building) => building.getType() === "mine" && building.getState() === "active") ??
+    null
+  );
+}
+
+test("исчерпанный рудник исчезает, добыча продолжается на новом", function () {
+  const map = new WorldMap();
+  map.addDeposit(new Deposit(MINED_RESOURCE, 5, [new Point(44, 44)]));
+  const world = new GameWorld(map);
+  powerEveryBuilding(world);
+  jest.spyOn(world, "getLineZones").mockReturnValue([{ cell: new Point(0, 0), radius: 1000 }]);
+
+  expect(runUntil(world, () => activeMine(world) !== null)).toBe(true);
+  const first = activeMine(world)!;
+
+  world.getMap().addDeposit(new Deposit(MINED_RESOURCE, 600, [new Point(40, 40)]));
+
+  expect(runUntil(world, () => !world.getBuildings().includes(first))).toBe(true);
+  expect(runUntil(world, () => freshActiveMine(world, first) !== null)).toBe(true);
+
+  const replacement = freshActiveMine(world, first)!;
+
+  expect(minedFrom(world, replacement)).toBe(true);
+});
+
+function minedFrom(world: GameWorld, mine: Building): boolean {
+  return runTicks(
+    () => world.update(TICK_MS),
+    () => bufferHasResource(world, mine),
+    MAX_TICKS
+  );
+}
+
+function bufferHasResource(world: GameWorld, mine: Building): boolean {
+  return world
+    .getMines()
+    .some(
+      (entry) =>
+        entry.getBuilding() === mine && entry.getBuffer().getAmount(MINED_RESOURCE) > 0
+    );
+}
+
+function freshActiveMine(world: GameWorld, previous: Building): Building | null {
+  return (
+    world
+      .getBuildings()
+      .find((building) => isFreshActiveMine(building, previous)) ?? null
+  );
+}
+
+function isFreshActiveMine(building: Building, previous: Building): boolean {
+  return isActiveMine(building) && !isSameCell(building, previous);
+}
+
+function isActiveMine(building: Building): boolean {
+  return building.getType() === "mine" && building.getState() === "active";
+}
+
+function isSameCell(first: Building, second: Building): boolean {
+  return first.getX() === second.getX() && first.getY() === second.getY();
 }
