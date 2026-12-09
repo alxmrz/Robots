@@ -7,7 +7,7 @@ jest.mock('vue', () => ({
     createApp: mockCreateApp
 }));
 
-jest.mock('@app/components/App.vue', () => ({ __esModule: true, default: {} }), { virtual: true });
+jest.mock('@app/components/App.vue', () => ({ __esModule: true, default: {} }));
 
 test("main mounts the app on the #app element", function () {
     require('@app/main');
