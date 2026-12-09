@@ -21,9 +21,12 @@
 - Проверка типов: `npm run typecheck` (`vue-tsc --noEmit`); наблюдение —
   `npm run typecheck:watch`.
 - Сборка: `npm run build` (сначала `typecheck`, `contract` и `lint`).
-- Тесты: `npm run tests` (сначала `typecheck`, `contract` и `lint`).
+- Тесты: `npm run tests` (сначала `typecheck`, `contract` и `lint`) — быстрый прогон без
+  покрытия; `make tests` вызывает его же. `npm run tests-coverage` / `make tests-coverage`
+  добавляют `--coverage`, а порог 100 из конфига Jest роняет команду.
 - Контракт инструментов: `npm run contract` (`scripts/check-contract.mjs`) — проверяет то,
-  что не выражается линтером: строгий `tsconfig.json`, `typecheck` в скриптах, порог покрытия.
+  что не выражается линтером: строгий `tsconfig.json`, `typecheck` в скриптах и состав
+  покрытия.
 - Линтер: `npm run lint` (`eslint .`); автоисправления — `npm run lint:fix`.
   Встроен в `build`/`tests`/`tests-coverage`, поэтому `make tests` не обойти.
 - Один тест: `npx jest tests/unit/libs/PriorityQueue.test.ts` (или `npm run tests -- <path>`;
@@ -31,7 +34,8 @@
 - Обёртка: `make init|up|build|tests|tests-unit|tests-coverage|contract|lint|lint-fix`
   (`Makefile`).
 - CI (`.github/workflows/ci.yml`) гоняет `npm ci`, `typecheck`, `contract`, `lint` и
-  `jest --coverage` на push и pull request; локальный эквивалент — `npm run tests-coverage`.
+  `jest --coverage` на push и pull request; порог покрытия исполняет сам Jest, локальный
+  эквивалент — `npm run tests-coverage`.
 
 Обновляйте этот раздел, когда меняются команды запуска.
 
@@ -58,13 +62,15 @@
 
 - `tsconfig.json` остаётся строгим: `strict`, `noUncheckedIndexedAccess`, `isolatedModules`
   включены, `noImplicitAny` не выключен; алиас `@app/* → src/*` и `include` покрывают
-  `src/**/*.ts`, `src/**/*.vue`, `tests/**/*.ts`.
+  `src/**/*.ts`, `src/**/*.vue`, `tests/**/*.ts`. Ослабление флагов и потерю `.vue`/`tests`
+  в `include` ловит `npm run contract`, сломанный алиас роняет `npm run typecheck`.
 - `npm run typecheck` — `vue-tsc --noEmit`, `typecheck:watch` добавляет `--watch`;
   `build`/`tests`/`tests-coverage` и `Makefile` (`tests-unit`, `tests-coverage`) вызывают
   `typecheck` до тестов.
-- Покрытие считается только по `src/**/*.ts` и держит порог 100 по `statements`, `branches`,
-  `functions`, `lines`; `moduleFileExtensions` содержит `ts`/`tsx`, Babel использует
-  `@babel/preset-typescript`.
+- Покрытие считается только по `src/**/*.ts` (`collectCoverageFrom`), а порог 100 по
+  `statements`, `branches`, `functions`, `lines` задан в `coverageThreshold` секции `jest`
+  и исполняется самим Jest; `moduleFileExtensions` не переопределяется (дефолт Jest уже
+  знает `ts`/`tsx`), Babel использует `@babel/preset-typescript`.
 - Предел сложности в линтере — `COMPLEXITY_LIMIT = 2`, то же число, что в правиле проекта.
 
 Линтер исполняет: `.vue` только с `<script setup lang="ts">` (`vue/block-lang`,

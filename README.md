@@ -19,8 +19,10 @@ Also you can watch the demo here: http://i98535xh.bget.ru/robots/ (not always cu
 2. `npm run typecheck` — проверить типы (`vue-tsc --noEmit`); `npm run typecheck:watch` — в режиме наблюдения.
 3. `npm run lint` — проверить код ESLint (`eslint .`); `npm run lint:fix` — применить автоисправления.
 4. `npm run build` — проверить типы, прогнать линтер и собрать бандл в `dist/`.
-5. `npm run tests` — проверить типы, прогнать линтер и запустить unit-тесты (Jest).
-6. `npm run tests-coverage` — то же плюс отчёт о покрытии (`coverage/`); порог 100 % по statements, branches, functions и lines задан в `package.json`, поэтому регресс покрытия роняет команду.
+5. `npm run tests` — проверить типы, прогнать линтер и запустить тесты (Jest) без покрытия.
+6. `npm run tests-coverage` — то же плюс отчёт о покрытии (`coverage/`); порог 100 % по
+   statements, branches, functions и lines задан в секции `jest` файла `package.json`,
+   поэтому регресс покрытия роняет команду.
 7. `npm start` — поднять `dist/` локально.
 8. Open `dist/index.html` (или адрес из `npm start`).
 
@@ -44,8 +46,8 @@ Also you can watch the demo here: http://i98535xh.bget.ru/robots/ (not always cu
 - `make init` — установить зависимости, собрать, прогнать тесты и запустить.
 - `make up` — запустить проект.
 - `make build` — собрать проект.
-- `make tests` — все тесты.
+- `make tests` — быстро прогнать все тесты (без покрытия).
 - `make tests-unit` — только модульные тесты (с проверкой типов и линтером).
-- `make tests-coverage` — тесты с отчётом о покрытии (`coverage/`).
+- `make tests-coverage` — тесты с отчётом о покрытии (`coverage/`) и проверкой порога 100 %.
 - `make lint` — проверить код линтером.
 - `make lint-fix` — применить автоисправления линтера.

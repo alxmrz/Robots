@@ -20,7 +20,7 @@ build:
 
 run: build up
 
-## tests: запустить все тесты
+## tests: быстро прогнать все тесты без покрытия
 tests:
 	$(NPM) run tests
 
@@ -28,9 +28,9 @@ tests:
 tests-unit:
 	$(NPM) run typecheck && $(NPM) run contract && $(NPM) run lint && $(JEST) tests/unit
 
-## tests-coverage: запустить тесты с отчётом о покрытии
+## tests-coverage: прогнать тесты с отчётом и порогом покрытия
 tests-coverage:
-	$(NPM) run typecheck && $(NPM) run contract && $(NPM) run lint && $(JEST) --coverage
+	$(NPM) run tests-coverage
 
 ## contract: проверить инварианты языка и инструментов
 contract:
